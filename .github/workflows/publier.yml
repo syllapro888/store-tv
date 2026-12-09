@@ -16,13 +16,25 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  actions: write
 
 concurrency:
   group: publier
   cancel-in-progress: false
 
 jobs:
+  # Une modification de Release tourne sur le tag (non autorisé pour le site) :
+  # on relance alors la publication depuis la branche main.
+  relancer:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: gh workflow run publier.yml -R "${{ github.repository }}" --ref main
+
   catalogue:
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

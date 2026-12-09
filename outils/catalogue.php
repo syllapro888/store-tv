@@ -61,6 +61,33 @@ foreach (assets($appsJson) as $name => $asset) {
     echo "✔ {$info['name']} ($pkg) v{$info['versionName']}\n";
 }
 
+// Photos personnalisées : store/icons/<nom de l'appli ou package>.png|jpg|webp
+function slug($t)
+{
+    $t = function_exists('iconv') ? (iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $t) ?: $t) : $t;
+    return preg_replace('/[^a-z0-9]/', '', strtolower($t));
+}
+$custom = [];
+foreach (glob("$root/store/icons/*.{png,PNG,jpg,JPG,jpeg,JPEG,webp,WEBP}", GLOB_BRACE) ?: [] as $f) {
+    $custom[slug(pathinfo($f, PATHINFO_FILENAME))] = $f;
+}
+foreach ($byPkg as $pkg => &$a) {
+    $o = $over[$pkg] ?? [];
+    foreach ([$pkg, $o['name'] ?? '', $a['name']] as $k) {
+        $k = slug($k);
+        if ($k !== '' && isset($custom[$k])) {
+            $ext = strtolower(pathinfo($custom[$k], PATHINFO_EXTENSION));
+            $dest = 'icons/photo-' . preg_replace('/[^A-Za-z0-9._-]/', '_', $pkg) . '.' . $ext;
+            copy($custom[$k], "$out/$dest");
+            $a['icon'] = $dest;
+            $a['iconVersion'] = substr(md5_file($custom[$k]), 0, 8);
+            echo "  🖼 photo personnalisée pour {$a['name']} : " . basename($custom[$k]) . "\n";
+            break;
+        }
+    }
+}
+unset($a);
+
 $base = rtrim($config['site'] ?? '', '/') . '/';
 $apps = [];
 $i = 0;
@@ -75,7 +102,7 @@ foreach ($byPkg as $pkg => $a) {
         'versionName' => $a['versionName'],
         'size' => $a['size'],
         'url' => $a['url'],
-        'icon' => $a['icon'] ? $base . $a['icon'] . '?v=' . $a['versionCode'] : '',
+        'icon' => $a['icon'] ? $base . $a['icon'] . '?v=' . ($a['iconVersion'] ?? $a['versionCode']) : '',
         'updated' => $a['updated'],
         'order' => (int)($o['order'] ?? (1000 + $i++)),
         'detectedName' => $a['name'],
