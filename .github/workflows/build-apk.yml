@@ -24,8 +24,6 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
-
       - name: Clé de signature
         env:
           KS: ${{ secrets.STORE_KEYSTORE }}
