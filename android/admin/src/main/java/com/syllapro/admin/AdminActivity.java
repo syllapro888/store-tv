@@ -173,6 +173,28 @@ public class AdminActivity extends Activity {
         return sw;
     }
 
+    /** Ouvre un lien dans Chrome si installé, sinon dans le navigateur par défaut */
+    private void openInChrome(String url) {
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        String[] chromes = {"com.android.chrome", "com.chrome.beta", "com.chrome.dev"};
+        for (String pkg : chromes) {
+            try {
+                i.setPackage(pkg);
+                startActivity(i);
+                return;
+            } catch (Exception ignored) { }
+        }
+        i.setPackage(null);
+        try { startActivity(i); } catch (Exception e) { toast("Aucun navigateur trouvé"); }
+    }
+
+    private void copyLink(String url) {
+        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("lien", url));
+        toast("Lien copié : collez-le dans la barre d'adresse de Chrome");
+    }
+
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
 
     // ================================================================ tâches en arrière-plan
@@ -248,16 +270,34 @@ public class AdminActivity extends Activity {
                 + "3. Repository access : Only select repositories → store-tv\n"
                 + "4. Permissions → Contents : Read and write · Actions : Read and write\n"
                 + "5. Generate token → copiez la clé (github_pat_…) et collez-la ici.", 14, 0xFFC7CDE0, false), fill(8));
-        Button create = button("Créer ma clé GitHub", LINE);
+        Button create = button("Créer ma clé GitHub (ouvre Chrome)", LINE);
         create.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/personal-access-tokens/new")));
+                openInChrome("https://github.com/settings/personal-access-tokens/new");
             }
         });
         c.addView(create, fill(12));
+        Button copy = button("Copier le lien (si Chrome ne s'ouvre pas)", LINE);
+        copy.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { copyLink("https://github.com/settings/personal-access-tokens/new"); }
+        });
+        c.addView(copy, fill(8));
         final EditText tok = input("github_pat_…", false);
         tok.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         c.addView(tok, fill(12));
+        Button paste = button("📋 Coller la clé copiée", LINE);
+        paste.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
+                    CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(AdminActivity.this);
+                    tok.setText(t == null ? "" : t.toString().trim());
+                } else {
+                    toast("Rien à coller : copiez d'abord la clé dans GitHub");
+                }
+            }
+        });
+        c.addView(paste, fill(8));
         Button go = button("Se connecter", ACC);
         go.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -414,7 +454,7 @@ public class AdminActivity extends Activity {
         LinearLayout cd = card(l, "⚙️ Divers");
         Button site = button("Ouvrir le site du store", LINE);
         site.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Gh.SITE))); }
+            @Override public void onClick(View v) { openInChrome(Gh.SITE); }
         });
         cd.addView(site, fill(10));
         Button pub = button("Forcer la publication", LINE);
