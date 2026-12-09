@@ -50,7 +50,7 @@ x.onload = function () {
     var nm = document.querySelectorAll('.nm'); for (var i = 0; i < nm.length; i++) nm[i].textContent = c.name;
     if (c.store) {
       document.getElementById('dl').href = c.store.url;
-      document.getElementById('ver').textContent = 'Version ' + c.store.versionName + ' · ' + (c.store.size / 1048576).toFixed(1) + ' Mo · pour box Android / Android TV';
+      document.getElementById('ver').textContent = 'Version ' + c.store.versionName + ' · ' + (c.store.size > 1048576 ? (c.store.size / 1048576).toFixed(1) + ' Mo' : Math.round(c.store.size / 1024) + ' Ko') + ' · pour box Android / Android TV';
     }
     var h = '';
     for (var j = 0; j < c.apps.length; j++) {
