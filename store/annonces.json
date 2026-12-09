@@ -5,14 +5,14 @@
     "message": "Contactez-nous pour réactiver votre accès."
   },
   "annonce": {
-    "actif": false,
-    "id": "1",
-    "titre": "",
-    "texte": "",
+    "actif": true,
+    "id": "1796857275317",
+    "titre": "Abonnement IPTV 30.000 FCFA",
+    "texte": "Tu veux regarder les chaînes toutes les chaînes plus de 30 miles en ligne de canal de BeIn Sport contactez-nous",
     "image": "",
     "bouton": "",
     "lien": "",
-    "toujours": false
+    "toujours": true
   },
   "bandeau": {
     "actif": false,
