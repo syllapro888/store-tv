@@ -1,0 +1,520 @@
+package com.monstore.tv;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.BaseAdapter;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.GridView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class MainActivity extends Activity implements StoreManager.Listener {
+    private static final int BG = 0xFF0B1020;
+    private static final int CARD = 0xFF151B2E;
+    private static final int ACCENT = 0xFF3B82F6;
+    private static final int MUTED = 0xFF8B94AD;
+
+    private StoreManager store;
+    private TextView title, status, empty;
+    private Button btnUpdateAll, btnRefresh, selfBanner;
+    private GridView grid;
+    private Adapter adapter;
+    private AppItem pendingInstall;
+    private boolean pendingUpdateAll;
+    private boolean promptedUpdates;
+    private boolean promptedSelf;
+    private AlertDialog dialog;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        store = StoreManager.get(this);
+        buildUi();
+        UpdateJob.schedule(this);
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+        }
+        store.refresh();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        store.addListener(this);
+        store.refreshInstalled();
+        onStoreChanged();
+        if (pendingInstall != null && store.canInstall()) {
+            AppItem a = pendingInstall;
+            pendingInstall = null;
+            store.enqueue(a);
+        }
+        if (pendingUpdateAll && store.canInstall()) {
+            pendingUpdateAll = false;
+            store.updateAll();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        store.removeListener(this);
+    }
+
+    // ------------------------------------------------------------------ interface
+
+    private int dp(float v) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
+    }
+
+    private Drawable rounded(int color, int strokeColor, int radiusDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radiusDp));
+        if (strokeColor != 0) g.setStroke(dp(3), strokeColor);
+        return g;
+    }
+
+    private Button makeButton(String text, int color) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(16);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setPadding(dp(20), dp(10), dp(20), dp(10));
+        StateListDrawable s = new StateListDrawable();
+        s.addState(new int[]{android.R.attr.state_focused}, rounded(lighten(color), Color.WHITE, 12));
+        s.addState(new int[]{android.R.attr.state_pressed}, rounded(lighten(color), 0, 12));
+        s.addState(new int[]{}, rounded(color, 0, 12));
+        b.setBackground(s);
+        b.setFocusable(true);
+        if (Build.VERSION.SDK_INT >= 21) b.setStateListAnimator(null);
+        return b;
+    }
+
+    private static int lighten(int c) {
+        int r = Math.min(255, Color.red(c) + 40), g = Math.min(255, Color.green(c) + 40), b = Math.min(255, Color.blue(c) + 40);
+        return Color.rgb(r, g, b);
+    }
+
+    private void buildUi() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.setPadding(dp(48), dp(24), dp(48), dp(16));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(getApplicationInfo().icon);
+        header.addView(logo, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        title = new TextView(this);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(26);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setPadding(dp(14), 0, dp(14), 0);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setText(getApplicationInfo().loadLabel(getPackageManager()));
+        header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        status = new TextView(this);
+        status.setTextColor(MUTED);
+        status.setTextSize(14);
+        status.setPadding(0, 0, dp(16), 0);
+        header.addView(status);
+
+        btnUpdateAll = makeButton("Tout mettre à jour", 0xFFB45309);
+        btnUpdateAll.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { updateAll(); }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = dp(12);
+        header.addView(btnUpdateAll, lp);
+
+        btnRefresh = makeButton("⟳  Actualiser", 0xFF263049);
+        btnRefresh.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { store.refresh(); }
+        });
+        header.addView(btnRefresh);
+        root.addView(header);
+
+        selfBanner = makeButton("", ACCENT);
+        selfBanner.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { installSelf(); }
+        });
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bl.topMargin = dp(16);
+        root.addView(selfBanner, bl);
+
+        FrameLayout frame = new FrameLayout(this);
+        grid = new GridView(this);
+        grid.setNumColumns(GridView.AUTO_FIT);
+        grid.setColumnWidth(dp(170));
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        grid.setHorizontalSpacing(dp(18));
+        grid.setVerticalSpacing(dp(18));
+        grid.setPadding(0, dp(20), 0, dp(20));
+        grid.setClipToPadding(false);
+        grid.setSelector(rounded(0xFF26355F, Color.WHITE, 18));
+        grid.setDrawSelectorOnTop(false);
+        grid.setCacheColorHint(Color.TRANSPARENT);
+        adapter = new Adapter();
+        grid.setAdapter(adapter);
+        grid.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            @Override public void onItemClick(AdapterView<?> p, View v, int pos, long id) { onAppClick(adapter.get(pos)); }
+        });
+        grid.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
+            @Override public boolean onItemLongClick(AdapterView<?> p, View v, int pos, long id) {
+                showOptions(adapter.get(pos));
+                return true;
+            }
+        });
+        frame.addView(grid, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        empty = new TextView(this);
+        empty.setTextColor(MUTED);
+        empty.setTextSize(20);
+        empty.setGravity(Gravity.CENTER);
+        frame.addView(empty, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        TextView hint = new TextView(this);
+        hint.setTextColor(MUTED);
+        hint.setTextSize(13);
+        hint.setText("OK : installer / ouvrir · Appui long sur OK : plus d'options");
+        root.addView(hint);
+
+        setContentView(root);
+        grid.requestFocus();
+    }
+
+    // ------------------------------------------------------------------ mises à jour de l'écran
+
+    @Override
+    public void onStoreChanged() {
+        if (!TextUtils.isEmpty(store.storeName)) title.setText(store.storeName);
+        int n = store.updatesCount();
+        btnUpdateAll.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
+        btnUpdateAll.setText(n == 1 ? "Mettre à jour (1)" : "Tout mettre à jour (" + n + ")");
+
+        if (store.loading) status.setText("Chargement…");
+        else if (store.offline) status.setText("Hors ligne");
+        else status.setText("");
+
+        AppItem self = store.selfUpdate;
+        if (self != null) {
+            selfBanner.setVisibility(View.VISIBLE);
+            if (self.state == AppItem.State.DOWNLOADING) selfBanner.setText("Téléchargement de la nouvelle version du Store… " + self.progress + "%");
+            else if (self.state == AppItem.State.INSTALLING || self.state == AppItem.State.QUEUED) selfBanner.setText("Installation de la nouvelle version du Store…");
+            else selfBanner.setText("★  Nouvelle version du Store disponible (v" + self.versionName + ") — appuyez pour l'installer");
+        } else {
+            selfBanner.setVisibility(View.GONE);
+        }
+
+        if (store.items.isEmpty()) {
+            empty.setVisibility(View.VISIBLE);
+            if (store.loading) empty.setText("Chargement des applications…");
+            else if (store.loadError != null) empty.setText(store.loadError + "\n\nAppuyez sur « Actualiser » pour réessayer.");
+            else empty.setText("Aucune application pour le moment.");
+        } else {
+            empty.setVisibility(View.GONE);
+        }
+        adapter.setItems(store.items);
+
+        if (!store.loading && store.loadError == null && !store.items.isEmpty()) maybePrompt();
+    }
+
+    @Override
+    public void onStoreMessage(String msg) {
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+    }
+
+    private void maybePrompt() {
+        if (dialog != null && dialog.isShowing()) return;
+        if (store.selfUpdate != null && !store.selfUpdate.isBusy() && !promptedSelf) {
+            promptedSelf = true;
+            dialog = new AlertDialog.Builder(this)
+                    .setTitle("Nouvelle version du Store")
+                    .setMessage("La version " + store.selfUpdate.versionName + " est disponible. L'installer maintenant ?")
+                    .setPositiveButton("Installer", new DialogInterface.OnClickListener() {
+                        @Override public void onClick(DialogInterface d, int w) { installSelf(); }
+                    })
+                    .setNegativeButton("Plus tard", null)
+                    .show();
+            return;
+        }
+        int n = store.updatesCount();
+        if (n > 0 && !promptedUpdates && !store.isWorking()) {
+            promptedUpdates = true;
+            StringBuilder sb = new StringBuilder();
+            for (AppItem a : store.items) if (a.state == AppItem.State.UPDATE)
+                sb.append("• ").append(a.name).append("  v").append(a.versionName).append("\n");
+            dialog = new AlertDialog.Builder(this)
+                    .setTitle(n == 1 ? "1 mise à jour disponible" : n + " mises à jour disponibles")
+                    .setMessage(sb.toString().trim())
+                    .setPositiveButton("Tout mettre à jour", new DialogInterface.OnClickListener() {
+                        @Override public void onClick(DialogInterface d, int w) { updateAll(); }
+                    })
+                    .setNegativeButton("Plus tard", null)
+                    .show();
+        }
+    }
+
+    // ------------------------------------------------------------------ actions
+
+    private void onAppClick(AppItem a) {
+        if (a.isBusy()) {
+            Toast.makeText(this, a.name + " : opération en cours…", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (a.state == AppItem.State.INSTALLED) launch(a);
+        else install(a);
+    }
+
+    private void install(AppItem a) {
+        if (!store.canInstall()) {
+            pendingInstall = a;
+            askInstallPermission();
+            return;
+        }
+        store.enqueue(a);
+    }
+
+    private void installSelf() {
+        AppItem s = store.selfUpdate;
+        if (s == null || s.isBusy()) return;
+        install(s);
+    }
+
+    private void updateAll() {
+        if (!store.canInstall()) {
+            pendingUpdateAll = true;
+            askInstallPermission();
+            return;
+        }
+        store.updateAll();
+    }
+
+    private void launch(AppItem a) {
+        PackageManager pm = getPackageManager();
+        Intent i = null;
+        if (Build.VERSION.SDK_INT >= 21) i = pm.getLeanbackLaunchIntentForPackage(a.pkg);
+        if (i == null) i = pm.getLaunchIntentForPackage(a.pkg);
+        if (i == null) {
+            Toast.makeText(this, "Impossible d'ouvrir " + a.name, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try { startActivity(i); } catch (Exception e) {
+            Toast.makeText(this, "Impossible d'ouvrir " + a.name, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void uninstall(AppItem a) {
+        try {
+            Intent i = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg));
+            startActivity(i);
+        } catch (Exception e) {
+            Toast.makeText(this, "Désinstallation impossible", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showOptions(final AppItem a) {
+        final List<String> labels = new ArrayList<>();
+        final List<Runnable> actions = new ArrayList<>();
+        if (a.isInstalled()) {
+            labels.add("Ouvrir");
+            actions.add(new Runnable() { @Override public void run() { launch(a); } });
+            labels.add(a.hasUpdate() ? "Mettre à jour (v" + a.versionName + ")" : "Réinstaller");
+            actions.add(new Runnable() { @Override public void run() { install(a); } });
+            labels.add("Désinstaller");
+            actions.add(new Runnable() { @Override public void run() { uninstall(a); } });
+        } else {
+            labels.add("Installer");
+            actions.add(new Runnable() { @Override public void run() { install(a); } });
+        }
+        String sub = "Disponible : v" + a.versionName + " · " + (a.size / 1048576) + " Mo";
+        new AlertDialog.Builder(this)
+                .setTitle(a.name + "\n" + sub + (TextUtils.isEmpty(a.description) ? "" : "\n" + a.description))
+                .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) {
+                        if (a.isBusy()) return;
+                        actions.get(which).run();
+                    }
+                })
+                .show();
+    }
+
+    private void askInstallPermission() {
+        new AlertDialog.Builder(this)
+                .setTitle("Autorisation nécessaire")
+                .setMessage("Pour installer les applications, autorisez « " + getApplicationInfo().loadLabel(getPackageManager())
+                        + " » à installer des applications inconnues.\n\nDans l'écran suivant, activez l'option puis revenez avec la touche Retour.")
+                .setPositiveButton("Ouvrir les réglages", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) { openInstallSettings(); }
+                })
+                .setNegativeButton("Annuler", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) { pendingInstall = null; pendingUpdateAll = false; }
+                })
+                .show();
+    }
+
+    private void openInstallSettings() {
+        String[] actions = Build.VERSION.SDK_INT >= 26
+                ? new String[]{Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Settings.ACTION_SECURITY_SETTINGS, Settings.ACTION_SETTINGS}
+                : new String[]{Settings.ACTION_SECURITY_SETTINGS, Settings.ACTION_SETTINGS};
+        for (String act : actions) {
+            try {
+                Intent i = new Intent(act);
+                if (Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES.equals(act)) i.setData(Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+                return;
+            } catch (Exception ignored) {
+            }
+        }
+        Toast.makeText(this, "Ouvrez Paramètres > Sécurité > Sources inconnues", Toast.LENGTH_LONG).show();
+    }
+
+    // ------------------------------------------------------------------ grille
+
+    private class Adapter extends BaseAdapter {
+        private final List<AppItem> list = new ArrayList<>();
+
+        void setItems(List<AppItem> items) {
+            list.clear();
+            list.addAll(items);
+            notifyDataSetChanged();
+        }
+
+        AppItem get(int i) { return list.get(i); }
+
+        @Override public int getCount() { return list.size(); }
+        @Override public Object getItem(int i) { return list.get(i); }
+        @Override public long getItemId(int i) { return list.get(i).pkg.hashCode(); }
+        @Override public boolean hasStableIds() { return true; }
+
+        @Override
+        public View getView(int pos, View convert, ViewGroup parent) {
+            Holder h;
+            if (convert == null) {
+                h = new Holder();
+                LinearLayout card = new LinearLayout(MainActivity.this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setGravity(Gravity.CENTER_HORIZONTAL);
+                card.setPadding(dp(12), dp(16), dp(12), dp(14));
+                card.setBackground(rounded(CARD, 0, 18));
+
+                h.icon = new ImageView(MainActivity.this);
+                h.icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                card.addView(h.icon, new LinearLayout.LayoutParams(dp(84), dp(84)));
+
+                h.name = new TextView(MainActivity.this);
+                h.name.setTextColor(Color.WHITE);
+                h.name.setTextSize(16);
+                h.name.setTypeface(Typeface.DEFAULT_BOLD);
+                h.name.setGravity(Gravity.CENTER);
+                h.name.setMaxLines(1);
+                h.name.setEllipsize(TextUtils.TruncateAt.END);
+                h.name.setPadding(0, dp(10), 0, dp(2));
+                card.addView(h.name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                h.status = new TextView(MainActivity.this);
+                h.status.setTextSize(13);
+                h.status.setGravity(Gravity.CENTER);
+                h.status.setMaxLines(2);
+                h.status.setEllipsize(TextUtils.TruncateAt.END);
+                card.addView(h.status, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                h.bar = new ProgressBar(MainActivity.this, null, android.R.attr.progressBarStyleHorizontal);
+                h.bar.setMax(100);
+                if (Build.VERSION.SDK_INT >= 21) h.bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
+                LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6));
+                pl.topMargin = dp(6);
+                card.addView(h.bar, pl);
+
+                // marge pour laisser voir le cadre de sélection
+                FrameLayout wrap = new FrameLayout(MainActivity.this);
+                wrap.setPadding(dp(5), dp(5), dp(5), dp(5));
+                wrap.addView(card);
+                wrap.setTag(h);
+                convert = wrap;
+            } else {
+                h = (Holder) convert.getTag();
+            }
+
+            AppItem a = list.get(pos);
+            h.name.setText(a.name);
+            IconLoader.load(MainActivity.this, a.icon, h.icon);
+            h.bar.setVisibility(View.INVISIBLE);
+            switch (a.state) {
+                case NOT_INSTALLED:
+                    h.status.setText("Installer · v" + a.versionName);
+                    h.status.setTextColor(0xFF60A5FA);
+                    break;
+                case UPDATE:
+                    h.status.setText("Mise à jour → v" + a.versionName);
+                    h.status.setTextColor(0xFFFBBF24);
+                    break;
+                case INSTALLED:
+                    h.status.setText("Ouvrir · v" + a.versionName);
+                    h.status.setTextColor(0xFF4ADE80);
+                    break;
+                case QUEUED:
+                    h.status.setText("En attente…");
+                    h.status.setTextColor(MUTED);
+                    break;
+                case DOWNLOADING:
+                    h.status.setText("Téléchargement " + a.progress + "%");
+                    h.status.setTextColor(0xFF60A5FA);
+                    h.bar.setVisibility(View.VISIBLE);
+                    h.bar.setProgress(a.progress);
+                    break;
+                case INSTALLING:
+                    h.status.setText("Installation…");
+                    h.status.setTextColor(0xFF60A5FA);
+                    break;
+                case ERROR:
+                    h.status.setText("Erreur — réessayer");
+                    h.status.setTextColor(0xFFF87171);
+                    break;
+            }
+            return convert;
+        }
+    }
+
+    private static class Holder {
+        ImageView icon;
+        TextView name, status;
+        ProgressBar bar;
+    }
+}

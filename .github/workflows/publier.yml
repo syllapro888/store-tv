@@ -1,0 +1,71 @@
+name: Publier le store
+
+# Reconstruit le catalogue (catalog.json + icônes) à partir des APK
+# des Releases « apps » et « store », puis met le site en ligne.
+on:
+  workflow_dispatch:
+  release:
+    types: [published, edited]
+  push:
+    branches: [main]
+    paths: ['store/**', 'site/**', 'outils/**', '.github/workflows/publier.yml']
+  schedule:
+    - cron: '17 */4 * * *'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publier
+  cancel-in-progress: false
+
+jobs:
+  catalogue:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: zip, mbstring
+
+      - name: Récupérer les APK
+        run: |
+          gh release view apps -R "$REPO" >/dev/null 2>&1 || gh release create apps -R "$REPO" --title "Applications" --notes "APK des applications du store. Ajoutez/supprimez des fichiers ici ou via la page admin."
+          mkdir -p dl/apps dl/store
+          gh api "repos/$REPO/releases/tags/apps" > dl/apps.json
+          gh api "repos/$REPO/releases/tags/store" > dl/store.json 2>/dev/null || echo '{}' > dl/store.json
+          gh release download apps -R "$REPO" -D dl/apps -p '*.apk' || true
+          gh release download store -R "$REPO" -D dl/store -p '*.apk' || true
+          ls -la dl/apps dl/store
+
+      - name: Construire le catalogue
+        run: |
+          cp -r site public
+          php outils/catalogue.php dl/apps dl/apps.json dl/store dl/store.json public
+          for id in $(cat public/a_supprimer.txt); do
+            echo "Suppression de l'ancienne version (asset $id)"
+            gh api -X DELETE "repos/$REPO/releases/assets/$id" || true
+          done
+          rm -f public/a_supprimer.txt
+          touch public/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy:
+    needs: catalogue
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

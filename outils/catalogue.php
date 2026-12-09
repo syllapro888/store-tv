@@ -1,0 +1,110 @@
+<?php
+/**
+ * Construit le catalogue (site/catalog.json + icônes) à partir des APK
+ * téléchargés depuis les Releases GitHub.
+ *
+ * Usage : php catalogue.php <dossier_apks_apps> <assets_apps.json> <dossier_store> <assets_store.json> <dossier_sortie>
+ * Écrit aussi dans <dossier_sortie>/a_supprimer.txt les id d'assets en double (anciennes versions).
+ */
+require __DIR__ . '/ApkParser.php';
+
+[$_, $appsDir, $appsJson, $storeDir, $storeJson, $out] = $argv + array_fill(0, 6, '');
+$root = dirname(__DIR__);
+$config = json_decode(@file_get_contents("$root/store/config.json"), true) ?: [];
+$over = json_decode(@file_get_contents("$root/store/apps.json"), true) ?: [];
+@mkdir("$out/icons", 0755, true);
+
+function assets($file)
+{
+    $j = json_decode(@file_get_contents($file), true);
+    $res = [];
+    foreach (($j['assets'] ?? []) as $a) $res[$a['name']] = $a;
+    return $res;
+}
+
+$byPkg = [];
+$toDelete = [];
+foreach (assets($appsJson) as $name => $asset) {
+    $path = "$appsDir/$name";
+    if (!preg_match('/\.apk$/i', $name) || !is_file($path)) continue;
+    try {
+        $p = new ApkParser($path);
+    } catch (Throwable $e) {
+        fwrite(STDERR, "⚠ $name ignoré : {$e->getMessage()}\n");
+        continue;
+    }
+    $info = [
+        'package' => $p->package,
+        'name' => $p->getLabel(),
+        'versionCode' => $p->versionCode,
+        'versionName' => ($p->versionName !== '' && $p->versionName[0] !== '@') ? $p->versionName : (string)$p->versionCode,
+        'size' => (int)$asset['size'],
+        'url' => $asset['browser_download_url'],
+        'assetId' => $asset['id'],
+        'updated' => strtotime($asset['updated_at'] ?? 'now'),
+        'icon' => '',
+    ];
+    $icon = $p->getIconData();
+    $p->close();
+    $pkg = $info['package'];
+    if (isset($byPkg[$pkg])) {
+        // garder la version la plus récente, supprimer l'autre
+        if ($byPkg[$pkg]['versionCode'] >= $info['versionCode']) { $toDelete[] = $info['assetId']; continue; }
+        $toDelete[] = $byPkg[$pkg]['assetId'];
+    }
+    if ($icon) {
+        $iconName = preg_replace('/[^A-Za-z0-9._-]/', '_', $pkg) . '.png';
+        file_put_contents("$out/icons/$iconName", $icon);
+        $info['icon'] = 'icons/' . $iconName;
+    }
+    $byPkg[$pkg] = $info;
+    echo "✔ {$info['name']} ($pkg) v{$info['versionName']}\n";
+}
+
+$base = rtrim($config['site'] ?? '', '/') . '/';
+$apps = [];
+$i = 0;
+foreach ($byPkg as $pkg => $a) {
+    $o = $over[$pkg] ?? [];
+    if (!empty($o['hidden'])) continue;
+    $apps[] = [
+        'package' => $pkg,
+        'name' => ($o['name'] ?? '') !== '' ? $o['name'] : $a['name'],
+        'description' => $o['description'] ?? '',
+        'versionCode' => $a['versionCode'],
+        'versionName' => $a['versionName'],
+        'size' => $a['size'],
+        'url' => $a['url'],
+        'icon' => $a['icon'] ? $base . $a['icon'] . '?v=' . $a['versionCode'] : '',
+        'updated' => $a['updated'],
+        'order' => (int)($o['order'] ?? (1000 + $i++)),
+        'detectedName' => $a['name'],
+    ];
+}
+usort($apps, fn($x, $y) => ($x['order'] <=> $y['order']) ?: strcasecmp($x['name'], $y['name']));
+
+$store = null;
+foreach (assets($storeJson) as $name => $asset) {
+    if (!preg_match('/\.apk$/i', $name) || !is_file("$storeDir/$name")) continue;
+    $p = new ApkParser("$storeDir/$name");
+    $store = [
+        'package' => $p->package,
+        'versionCode' => $p->versionCode,
+        'versionName' => $p->versionName,
+        'size' => (int)$asset['size'],
+        'url' => $asset['browser_download_url'],
+        'changelog' => $config['changelog'] ?? '',
+    ];
+    $p->close();
+    echo "✔ Store v{$store['versionName']}\n";
+}
+
+$catalog = [
+    'name' => $config['name'] ?? 'Mon Store TV',
+    'updated' => time(),
+    'store' => $store,
+    'apps' => $apps,
+];
+file_put_contents("$out/catalog.json", json_encode($catalog, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+file_put_contents("$out/a_supprimer.txt", implode("\n", $toDelete));
+echo count($apps) . " application(s) dans le catalogue\n";

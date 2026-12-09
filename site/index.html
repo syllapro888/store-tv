@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mon Store TV — Télécharger</title>
+<link rel="icon" href="icon.png">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1020;background:radial-gradient(circle at 20% 0%,#1e2a52,#0b1020 60%);color:#e8ecf5;min-height:100vh}
+main{max-width:960px;margin:0 auto;padding:6vh 24px 40px;text-align:center}
+.logo{width:96px;height:96px}
+h1{font-size:44px;margin:10px 0 8px}
+p.sub{color:#a3acc6;font-size:19px;margin:0 0 34px}
+.dl{display:inline-block;background:#3b82f6;color:#fff;text-decoration:none;font-size:26px;font-weight:700;padding:22px 44px;border-radius:18px;box-shadow:0 10px 40px rgba(59,130,246,.35);outline:none;border:4px solid transparent}
+.dl:focus,.dl:hover{border-color:#fff}
+.ver{color:#8b94ad;margin-top:14px;font-size:15px;min-height:20px}
+.steps{display:flex;flex-wrap:wrap;gap:14px;margin:44px 0;text-align:left}
+.step{flex:1 1 220px;background:#151b2e;border:1px solid #263049;border-radius:16px;padding:18px}
+.step b{display:block;font-size:30px;color:#3b82f6}
+.apps{display:flex;flex-wrap:wrap;justify-content:center;gap:18px;margin-top:16px}
+.apps div{width:96px;font-size:13px;color:#c7cde0}.apps img{width:72px;height:72px;border-radius:18px;display:block;margin:0 auto 6px;background:#222b44}
+code{background:#0e1427;padding:3px 8px;border-radius:6px;font-size:1.05em}
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="icon.png" alt="">
+  <h1 id="name">Mon Store TV</h1>
+  <p class="sub">Toutes vos applications TV, installées et mises à jour en un clic.</p>
+  <a class="dl" id="dl" href="https://github.com/syllapro888/store-tv/releases/download/store/MonStoreTV.apk" autofocus>⬇ Télécharger l'application</a>
+  <div class="ver" id="ver">Pour box Android / Android TV</div>
+
+  <div class="steps">
+    <div class="step"><b>1</b>Sur la box, ouvrez le navigateur (ou l'appli « Downloader ») et tapez <code>syllapro888.github.io/store-tv</code></div>
+    <div class="step"><b>2</b>Appuyez sur « Télécharger », ouvrez le fichier. Si Android le demande, autorisez « Sources inconnues ».</div>
+    <div class="step"><b>3</b>Ouvrez <span class="nm">Mon Store TV</span> : choisissez vos applications, elles s'installent et se mettent à jour toutes seules.</div>
+  </div>
+
+  <p class="sub" id="inc" style="margin-bottom:0;display:none">Applications incluses</p>
+  <div class="apps" id="apps"></div>
+</main>
+<script>
+var x = new XMLHttpRequest();
+x.open('GET', 'catalog.json?t=' + Date.now());
+x.onload = function () {
+  try {
+    var c = JSON.parse(x.responseText);
+    document.getElementById('name').textContent = c.name;
+    document.title = c.name + ' — Télécharger';
+    var nm = document.querySelectorAll('.nm'); for (var i = 0; i < nm.length; i++) nm[i].textContent = c.name;
+    if (c.store) {
+      document.getElementById('dl').href = c.store.url;
+      document.getElementById('ver').textContent = 'Version ' + c.store.versionName + ' · ' + (c.store.size / 1048576).toFixed(1) + ' Mo · pour box Android / Android TV';
+    }
+    var h = '';
+    for (var j = 0; j < c.apps.length; j++) {
+      var a = c.apps[j];
+      h += '<div><img src="' + (a.icon || 'icon.png') + '" alt="">' + a.name.replace(/</g, '&lt;') + '</div>';
+    }
+    document.getElementById('apps').innerHTML = h;
+    if (c.apps.length) document.getElementById('inc').style.display = '';
+  } catch (e) {}
+};
+x.send();
+</script>
+</body>
+</html>

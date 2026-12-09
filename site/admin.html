@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="admin.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Admin — Mon Store TV</title>
+<style>
+:root{--bg:#0b1020;--card:#151b2e;--line:#263049;--txt:#e8ecf5;--mut:#8b94ad;--acc:#3b82f6;--ok:#22c55e;--bad:#ef4444}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:16px}
+header{position:sticky;top:0;z-index:5;background:#0b1020ee;backdrop-filter:blur(8px);padding:14px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+header h1{font-size:18px;margin:0;flex:1}
+main{max-width:720px;margin:0 auto;padding:16px}
+.btn{border:0;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:600;background:var(--line);color:var(--txt);cursor:pointer;text-decoration:none;display:inline-block}
+.btn.pri{background:var(--acc)}.btn.bad{background:#3a1620;color:#fca5a5}.btn.small{padding:8px 12px;font-size:14px}
+.btn:disabled{opacity:.5}
+.big{width:100%;padding:18px;font-size:17px;margin-bottom:12px;text-align:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.app{display:flex;gap:12px;align-items:center}
+.app img,.ph{width:52px;height:52px;border-radius:12px;background:#222b44;object-fit:cover;flex:none}
+.app .t{flex:1;min-width:0}.app .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mut{color:var(--mut);font-size:13px}.pkg{font-family:ui-monospace,monospace;font-size:12px;color:var(--mut);word-break:break-all}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;background:#33240a;color:#fbbf24;margin-left:6px}
+.bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+input,textarea{width:100%;background:#0e1427;border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:12px;font-size:16px;margin:6px 0 12px;font-family:inherit}
+label{font-size:13px;color:var(--mut)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111827;border:1px solid var(--line);padding:12px 18px;border-radius:12px;max-width:90%;z-index:20;display:none}
+.toast.ok{border-color:var(--ok)}.toast.bad{border-color:var(--bad)}
+h2{font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:22px 4px 10px}
+#login{max-width:420px;margin:8vh auto;padding:16px}
+dialog{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:16px;width:min(520px,94vw);padding:18px}
+dialog::backdrop{background:#000a}
+.hidden{display:none!important}
+.st{display:flex;align-items:center;gap:8px}.dot{width:10px;height:10px;border-radius:50%;background:var(--mut);flex:none}
+.dot.run{background:#fbbf24;animation:p 1s infinite}.dot.ok{background:var(--ok)}.dot.ko{background:var(--bad)}
+@keyframes p{50%{opacity:.3}}
+ol{padding-left:20px;line-height:1.6}
+</style>
+</head>
+<body>
+
+<div id="login" class="hidden">
+  <div style="text-align:center"><img src="icon.png" width="72" alt=""><h1 style="margin:8px 0">Admin du Store</h1></div>
+  <div class="card">
+    <p class="mut" style="margin-top:0">Connexion avec une clé GitHub (une seule fois sur ce téléphone) :</p>
+    <ol class="mut">
+      <li>Ouvrez <a style="color:#60a5fa" target="_blank" href="https://github.com/settings/personal-access-tokens/new">cette page GitHub</a></li>
+      <li>Nom : <b>store-admin</b> · Expiration : <b>No expiration</b> (ou 1 an)</li>
+      <li>Repository access : <b>Only select repositories</b> → <b>store-tv</b></li>
+      <li>Permissions → <b>Contents</b> : Read and write · <b>Actions</b> : Read and write</li>
+      <li>Generate token, copiez-le et collez-le ici</li>
+    </ol>
+    <form id="loginForm">
+      <input type="password" id="tok" placeholder="github_pat_…" autocomplete="off" required>
+      <button class="btn pri" style="width:100%">Se connecter</button>
+    </form>
+  </div>
+</div>
+
+<div id="appView" class="hidden">
+<header><h1 id="title">Mon Store TV</h1><button class="btn small" id="logout">Quitter</button></header>
+<main>
+  <input type="file" id="file" accept=".apk,application/vnd.android.package-archive" class="hidden">
+  <button class="btn pri big" id="addBtn">＋ Ajouter ou mettre à jour un APK</button>
+
+  <div class="card hidden" id="upCard">
+    <div id="upName" style="font-weight:600"></div>
+    <div class="bar"><i id="upBar"></i></div>
+    <div class="mut" id="upTxt"></div>
+  </div>
+
+  <div class="card st"><span class="dot" id="dot"></span><span style="flex:1" id="stTxt">…</span><button class="btn small" id="pubBtn">Publier</button></div>
+
+  <h2>Application Store (box)</h2>
+  <div class="card" id="storeCard"></div>
+
+  <h2>Applications (<span id="count">0</span>)</h2>
+  <div id="list"></div>
+  <p class="mut" style="text-align:center">Après un changement, les box le voient en 2 à 5 minutes (le temps que la publication se termine).</p>
+</main>
+</div>
+
+<dialog id="edit">
+  <div class="app" style="margin-bottom:12px"><img id="eIcon" alt=""><div class="t"><div class="n" id="eTitle"></div><div class="pkg" id="ePkg"></div></div></div>
+  <label>Nom affiché</label><input id="eName">
+  <label>Description (facultatif)</label><textarea id="eDesc" rows="2"></textarea>
+  <label>Position (plus petit = en premier)</label><input id="eOrder" type="number">
+  <label style="display:flex;gap:8px;align-items:center;margin-bottom:14px"><input type="checkbox" id="eHidden" style="width:auto;margin:0"> Masquer sur les box</label>
+  <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+    <button class="btn bad" id="eDel">Supprimer</button>
+    <span><button class="btn" id="eCancel">Annuler</button> <button class="btn pri" id="eSave">Enregistrer</button></span>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const REPO = 'syllapro888/store-tv';
+const API = 'https://api.github.com/repos/' + REPO;
+let token = localStorage.getItem('gh_token') || '';
+let catalog = null, release = null, editing = null, hiddenApps = {};
+const $ = s => document.querySelector(s);
+const fmt = b => b > 1048576 ? (b/1048576).toFixed(1)+' Mo' : Math.round(b/1024)+' Ko';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(msg, kind='ok'){const t=$('#toast');t.textContent=msg;t.className='toast '+kind;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',5000)}
+function show(logged){ $('#login').classList.toggle('hidden', logged); $('#appView').classList.toggle('hidden', !logged); }
+
+async function gh(path, opt = {}) {
+  const r = await fetch(path.startsWith('http') ? path : API + path, {
+    ...opt, headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', ...(opt.headers || {}) }
+  });
+  if (r.status === 401) { localStorage.removeItem('gh_token'); token=''; show(false); throw new Error('Clé GitHub invalide ou expirée'); }
+  if (!r.ok && r.status !== 404) { let m = r.status; try { m = (await r.json()).message; } catch(e){} throw new Error('GitHub : ' + m); }
+  if (r.status === 404) return null;
+  return r.status === 204 ? {} : r.json();
+}
+const b64utf8 = s => btoa(unescape(encodeURIComponent(s)));
+const utf8b64 = s => decodeURIComponent(escape(atob(s.replace(/\n/g,''))));
+
+$('#loginForm').onsubmit = async e => {
+  e.preventDefault();
+  token = $('#tok').value.trim();
+  try { const r = await gh(''); if (!r || !r.permissions || !r.permissions.push) throw new Error("Cette clé n'a pas accès en écriture à store-tv");
+    localStorage.setItem('gh_token', token); show(true); load(); }
+  catch(err){ toast(err.message,'bad'); }
+};
+$('#logout').onclick = () => { localStorage.removeItem('gh_token'); token=''; show(false); };
+
+async function getApps() {
+  release = await gh('/releases/tags/apps');
+  if (!release) release = await gh('/releases', {method:'POST', body: JSON.stringify({tag_name:'apps', name:'Applications', body:'APK des applications du store. Ajoutez/supprimez des fichiers ici ou via la page admin.'})});
+  return release;
+}
+async function getOverrides() {
+  const f = await gh('/contents/store/apps.json?ref=main&t=' + Date.now());
+  return f ? { sha: f.sha, data: JSON.parse(utf8b64(f.content) || '{}') } : { sha: null, data: {} };
+}
+
+async function load() {
+  try {
+    const [cat] = await Promise.all([
+      fetch('catalog.json?t=' + Date.now()).then(r => r.ok ? r.json() : {apps:[],store:null}).catch(() => ({apps:[],store:null})),
+      getApps()
+    ]);
+    catalog = cat;
+    const ov = await getOverrides(); hiddenApps = ov.data;
+    render(); status();
+  } catch(e) { toast(e.message, 'bad'); }
+}
+
+function render() {
+  const c = catalog, s = c.store;
+  $('#title').textContent = c.name || 'Mon Store TV';
+  const page = location.href.replace(/admin\.html.*$/, '');
+  $('#storeCard').innerHTML = (s
+    ? `<div class="app"><img src="icon.png" alt=""><div class="t"><div class="n">Version ${esc(s.versionName)} <span class="mut">(code ${s.versionCode})</span></div><div class="mut">${fmt(s.size)}</div></div></div>`
+    : `<div class="mut">Le Store est en cours de compilation sur GitHub…</div>`)
+    + `<div style="margin-top:12px"><label>Lien à donner aux clients</label><div style="display:flex;gap:8px"><input readonly value="${esc(page)}" id="pubLink" style="margin:0"><button class="btn small" id="copy">Copier</button></div></div>`;
+  $('#copy').onclick = () => { navigator.clipboard?.writeText(page); toast('Lien copié'); };
+
+  // applications visibles + masquées (présentes dans la release mais filtrées)
+  const apps = c.apps.slice();
+  for (const pkg in hiddenApps) if (hiddenApps[pkg].hidden && !apps.find(a => a.package === pkg))
+    apps.push({package: pkg, name: hiddenApps[pkg].name || pkg, versionName: '?', size: 0, icon: '', hidden: true});
+  $('#count').textContent = apps.length;
+  $('#list').innerHTML = apps.length ? apps.map((a,i) => `
+    <div class="card app">
+      ${a.icon ? `<img src="${esc(a.icon)}" alt="">` : '<div class="ph"></div>'}
+      <div class="t"><div class="n">${esc(a.name)}${a.hidden?'<span class="tag">masquée</span>':''}</div>
+      <div class="mut">v${esc(a.versionName)}${a.size ? ' · ' + fmt(a.size) : ''}</div><div class="pkg">${esc(a.package)}</div></div>
+      <button class="btn small" data-i="${i}">Modifier</button>
+    </div>`).join('') : '<div class="card mut">Aucune application. Appuyez sur « Ajouter ».</div>';
+  document.querySelectorAll('[data-i]').forEach(b => b.onclick = () => openEdit(apps[b.dataset.i]));
+}
+
+// ---------- état de la publication ----------
+let stTimer;
+async function status() {
+  clearTimeout(stTimer);
+  try {
+    const r = await gh('/actions/runs?per_page=1');
+    const run = r && r.workflow_runs && r.workflow_runs[0];
+    const dot = $('#dot');
+    if (!run) { dot.className='dot'; $('#stTxt').textContent = 'Aucune publication'; }
+    else if (run.status !== 'completed') { dot.className='dot run'; $('#stTxt').textContent = (run.name || 'Publication') + ' en cours…'; stTimer = setTimeout(async () => { await status(); }, 8000); return; }
+    else if (run.conclusion === 'success') { dot.className='dot ok'; $('#stTxt').textContent = 'Publié ' + new Date(run.updated_at).toLocaleString('fr-FR'); if (status._wasRunning) { status._wasRunning=false; load(); } }
+    else { dot.className='dot ko'; $('#stTxt').innerHTML = 'Échec : <a style="color:#fca5a5" target="_blank" href="'+run.html_url+'">voir le détail</a>'; }
+  } catch(e) {}
+}
+async function publish() {
+  await gh('/actions/workflows/publier.yml/dispatches', {method:'POST', body: JSON.stringify({ref:'main'})});
+  status._wasRunning = true;
+  $('#dot').className='dot run'; $('#stTxt').textContent = 'Publication en cours…';
+  setTimeout(status, 5000);
+}
+$('#pubBtn').onclick = () => publish().then(() => toast('Publication lancée')).catch(e => toast(e.message,'bad'));
+
+// ---------- envoi d'un APK ----------
+$('#addBtn').onclick = () => $('#file').click();
+$('#file').onchange = async () => {
+  const f = $('#file').files[0]; $('#file').value = '';
+  if (!f) return;
+  if (!/\.apk$/i.test(f.name)) { toast('Choisissez un fichier .apk','bad'); return; }
+  const rel = release || await getApps();
+  const name = Date.now() + '-' + f.name.replace(/[^A-Za-z0-9._-]+/g, '_');
+  const url = rel.upload_url.replace(/\{.*\}$/, '') + '?name=' + encodeURIComponent(name);
+  $('#upCard').classList.remove('hidden'); $('#upName').textContent = f.name; $('#addBtn').disabled = true;
+  const setP = (p, t) => { $('#upBar').style.width = p + '%'; $('#upTxt').textContent = t; };
+  try {
+    await new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open('POST', url);
+      x.setRequestHeader('Authorization', 'Bearer ' + token);
+      x.setRequestHeader('Content-Type', 'application/vnd.android.package-archive');
+      x.upload.onprogress = e => e.lengthComputable && setP(e.loaded / e.total * 100, fmt(e.loaded) + ' / ' + fmt(e.total));
+      x.onload = () => x.status < 300 ? resolve() : reject(new Error('Envoi refusé (' + x.status + ')'));
+      x.onerror = () => reject(new Error('NET'));
+      x.send(f);
+    });
+    setP(100, 'Envoyé ! Publication…');
+    await publish();
+    toast(f.name + ' envoyé. Les box le verront dans quelques minutes.');
+  } catch (e) {
+    if (e.message === 'NET') {
+      toast("Envoi direct impossible depuis ce navigateur : ouvrez la page GitHub qui s'affiche et glissez l'APK", 'bad');
+      window.open('https://github.com/' + REPO + '/releases/edit/apps', '_blank');
+    } else toast(e.message, 'bad');
+  }
+  $('#upCard').classList.add('hidden'); $('#addBtn').disabled = false;
+};
+
+// ---------- modification ----------
+function openEdit(a) {
+  editing = a;
+  const o = hiddenApps[a.package] || {};
+  $('#eIcon').src = a.icon || 'icon.png'; $('#eTitle').textContent = a.name + ' — v' + a.versionName; $('#ePkg').textContent = a.package;
+  $('#eName').value = o.name || a.name; $('#eDesc').value = o.description || a.description || ''; $('#eOrder').value = o.order ?? a.order ?? '';
+  $('#eHidden').checked = !!(o.hidden || a.hidden);
+  $('#edit').showModal();
+}
+$('#eCancel').onclick = () => $('#edit').close();
+$('#eSave').onclick = async () => {
+  try {
+    const ov = await getOverrides();
+    const o = ov.data[editing.package] || {};
+    o.name = $('#eName').value.trim(); o.description = $('#eDesc').value.trim();
+    if ($('#eOrder').value !== '') o.order = parseInt($('#eOrder').value, 10); else delete o.order;
+    o.hidden = $('#eHidden').checked;
+    if (!o.name || o.name === editing.detectedName) delete o.name;
+    ov.data[editing.package] = o;
+    await gh('/contents/store/apps.json', {method:'PUT', body: JSON.stringify({message:'Admin : ' + editing.package, content: b64utf8(JSON.stringify(ov.data, null, 2) + '\n'), sha: ov.sha || undefined, branch:'main'})});
+    hiddenApps = ov.data;
+    $('#edit').close(); toast('Enregistré — publication en cours');
+    status._wasRunning = true; setTimeout(status, 6000);
+  } catch(e) { toast(e.message, 'bad'); }
+};
+$('#eDel').onclick = async () => {
+  if (!confirm('Supprimer ' + editing.name + ' du store ? (Elle reste installée sur les box déjà équipées.)')) return;
+  try {
+    const rel = await gh('/releases/tags/apps');
+    const assets = (rel && rel.assets || []).filter(x => editing.url && x.browser_download_url === editing.url);
+    if (!assets.length) throw new Error("Fichier introuvable dans GitHub : cochez plutôt « Masquer »");
+    for (const x of assets) await gh('/releases/assets/' + x.id, {method:'DELETE'});
+    await publish();
+    $('#edit').close(); toast('Supprimée — publication en cours');
+  } catch(e) { toast(e.message, 'bad'); }
+};
+
+if (token) { show(true); load(); } else show(false);
+</script>
+</body>
+</html>

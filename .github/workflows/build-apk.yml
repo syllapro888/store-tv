@@ -1,0 +1,54 @@
+name: Construire l'APK du Store
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/build-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Clé de signature
+        env:
+          KS: ${{ secrets.STORE_KEYSTORE }}
+          PW: ${{ secrets.STORE_PASSWORD }}
+        run: |
+          if [ -z "$KS" ] || [ -z "$PW" ]; then echo "::error::Secrets STORE_KEYSTORE / STORE_PASSWORD manquants"; exit 1; fi
+          echo "$KS" | base64 -d > android/app/store.jks
+          printf "storeFile=store.jks\nstorePassword=%s\nkeyAlias=store\nkeyPassword=%s\n" "$PW" "$PW" > android/app/signature.properties
+
+      - name: Compiler
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/*.apk ../MonStoreTV.apk
+
+      - name: Publier l'APK dans la Release « store »
+        run: |
+          gh release view store -R "$REPO" >/dev/null 2>&1 || gh release create store -R "$REPO" --title "Mon Store TV (application pour box)" --notes "Dernière version de l'application Store pour box Android. Lien direct : https://github.com/$REPO/releases/download/store/MonStoreTV.apk"
+          gh release upload store MonStoreTV.apk -R "$REPO" --clobber
+          gh workflow run publier.yml -R "$REPO" --ref main
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MonStoreTV-apk
+          path: MonStoreTV.apk

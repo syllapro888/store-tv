@@ -1,0 +1,90 @@
+package com.monstore.tv;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Téléchargement et lecture du catalogue JSON du serveur */
+public class Catalog {
+    public String name = "";
+    public AppItem store; // nouvelle version du Store lui-même (peut être null)
+    public final List<AppItem> apps = new ArrayList<>();
+
+    public static Catalog parse(String json) throws Exception {
+        JSONObject o = new JSONObject(json);
+        Catalog c = new Catalog();
+        c.name = o.optString("name", "");
+        JSONObject s = o.optJSONObject("store");
+        if (s != null) {
+            c.store = item(s);
+            c.store.name = c.name;
+            c.store.isStoreSelf = true;
+        }
+        JSONArray arr = o.optJSONArray("apps");
+        if (arr != null) {
+            for (int i = 0; i < arr.length(); i++) c.apps.add(item(arr.getJSONObject(i)));
+        }
+        return c;
+    }
+
+    private static AppItem item(JSONObject a) {
+        AppItem it = new AppItem();
+        it.pkg = a.optString("package");
+        it.name = a.optString("name", it.pkg);
+        it.description = a.optString("description", "");
+        it.versionCode = a.optLong("versionCode");
+        it.versionName = a.optString("versionName", "");
+        it.size = a.optLong("size");
+        it.url = a.optString("url");
+        it.icon = a.optString("icon", "");
+        return it;
+    }
+
+    /** Télécharge le catalogue ; en cas d'échec réseau, renvoie la dernière copie connue. */
+    public static Catalog fetch(Context ctx) throws Exception {
+        SharedPreferences p = ctx.getSharedPreferences("store", Context.MODE_PRIVATE);
+        try {
+            String json = httpGet(Config.CATALOG_URL + "?t=" + System.currentTimeMillis());
+            Catalog c = parse(json);
+            p.edit().putString("catalog", json).apply();
+            return c;
+        } catch (Exception e) {
+            String cached = p.getString("catalog", null);
+            if (cached != null) {
+                Catalog c = parse(cached);
+                c.offline = true;
+                return c;
+            }
+            throw e;
+        }
+    }
+
+    public boolean offline;
+
+    static String httpGet(String url) throws IOException {
+        HttpURLConnection con = Net.open(url);
+        try {
+            int code = con.getResponseCode();
+            if (code != 200) throw new IOException("Serveur : erreur " + code);
+            InputStream in = con.getInputStream();
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            in.close();
+            return bos.toString("UTF-8");
+        } finally {
+            con.disconnect();
+        }
+    }
+}

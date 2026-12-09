@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Clé de signature : TOUJOURS la même, sinon les box ne pourront pas installer les mises à jour du Store
+def keyProps = new Properties()
+def keyFile = file('signature.properties')
+if (keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
+
+android {
+    namespace 'com.monstore.tv'
+    compileSdk 34
+
+    defaultConfig {
+        // Doit être identique à STORE_PACKAGE dans serveur/config.php
+        applicationId "com.monstore.tv"
+        minSdk 21
+        targetSdk 34
+
+        // ⚠ À CHAQUE NOUVELLE VERSION DU STORE : augmentez versionCode (2, 3, 4…)
+        versionCode 1
+        versionName "1.0"
+    }
+
+    signingConfigs {
+        release {
+            storeFile file(keyProps.getProperty('storeFile', 'store.jks'))
+            storePassword keyProps.getProperty('storePassword')
+            keyAlias keyProps.getProperty('keyAlias')
+            keyPassword keyProps.getProperty('keyPassword')
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    applicationVariants.all { variant ->
+        variant.outputs.all {
+            outputFileName = "MonStoreTV-v${variant.versionName}.apk"
+        }
+    }
+}
