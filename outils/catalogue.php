@@ -41,6 +41,7 @@ foreach (assets($appsJson) as $name => $asset) {
         'size' => (int)$asset['size'],
         'url' => $asset['browser_download_url'],
         'assetId' => $asset['id'],
+        'file' => preg_replace('/^\d{9,}-/', '', pathinfo($name, PATHINFO_FILENAME)),
         'updated' => strtotime($asset['updated_at'] ?? 'now'),
         'icon' => '',
     ];
@@ -73,7 +74,7 @@ foreach (glob("$root/store/icons/*.{png,PNG,jpg,JPG,jpeg,JPEG,webp,WEBP}", GLOB_
 }
 foreach ($byPkg as $pkg => &$a) {
     $o = $over[$pkg] ?? [];
-    foreach ([$pkg, $o['name'] ?? '', $a['name']] as $k) {
+    foreach ([$pkg, $o['name'] ?? '', $a['name'], $a['file']] as $k) {
         $k = slug($k);
         if ($k !== '' && isset($custom[$k])) {
             $ext = strtolower(pathinfo($custom[$k], PATHINFO_EXTENSION));
