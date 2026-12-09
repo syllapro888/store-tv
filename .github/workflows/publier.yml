@@ -10,7 +10,7 @@ on:
     branches: [main]
     paths: ['store/**', 'site/**', 'outils/**', '.github/workflows/publier.yml']
   schedule:
-    - cron: '17 */4 * * *'
+    - cron: '*/30 * * * *'
 
 permissions:
   contents: write

@@ -196,11 +196,17 @@ final class Gh {
     /** Texte décrivant la dernière publication */
     String lastRun() {
         try {
-            Resp r = call("GET", "/actions/runs?per_page=1", null);
-            JSONObject run = r.json().getJSONArray("workflow_runs").getJSONObject(0);
-            if (!"completed".equals(run.optString("status"))) return "⏳ Publication en cours…";
-            if ("success".equals(run.optString("conclusion"))) return "✅ À jour sur les box et le site";
-            return "❌ Dernière publication échouée";
+            Resp r = call("GET", "/actions/workflows/publier.yml/runs?per_page=10", null);
+            JSONArray runs = r.json().getJSONArray("workflow_runs");
+            for (int i = 0; i < runs.length(); i++) {
+                JSONObject run = runs.getJSONObject(i);
+                if ("release".equals(run.optString("event"))) continue; // relances techniques, sans importance
+                if (!"completed".equals(run.optString("status"))) return "⏳ Publication en cours…";
+                if ("success".equals(run.optString("conclusion"))) return "✅ À jour sur les box et le site";
+                if ("cancelled".equals(run.optString("conclusion"))) continue;
+                return "❌ Dernière publication échouée";
+            }
+            return "";
         } catch (Exception e) {
             return "";
         }
