@@ -1,4 +1,4 @@
-# Sylla Pro App Store
+# SYLLAPRO STORE
 
 Magasin d'applications privé pour box Android, hébergé à 100 % sur GitHub (gratuit).
 

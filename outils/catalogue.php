@@ -128,7 +128,7 @@ foreach (assets($storeJson) as $name => $asset) {
 }
 
 $catalog = [
-    'name' => $config['name'] ?? 'Sylla Pro App Store',
+    'name' => $config['name'] ?? 'SYLLAPRO STORE',
     'updated' => time(),
     'store' => $store,
     'apps' => $apps,

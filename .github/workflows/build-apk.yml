@@ -47,7 +47,7 @@ jobs:
 
       - name: Publier l'APK dans la Release « store »
         run: |
-          gh release view store -R "$REPO" >/dev/null 2>&1 || gh release create store -R "$REPO" --title "Sylla Pro App Store (application pour box)" --notes "Dernière version de l'application Store pour box Android. Lien direct : https://github.com/$REPO/releases/download/store/SyllaProStore.apk"
+          gh release view store -R "$REPO" >/dev/null 2>&1 || gh release create store -R "$REPO" --title "SYLLAPRO STORE (application pour box)" --notes "Dernière version de l'application Store pour box Android. Lien direct : https://github.com/$REPO/releases/download/store/SyllaProStore.apk"
           gh release upload store SyllaProStore.apk -R "$REPO" --clobber
           gh workflow run publier.yml -R "$REPO" --ref main
 
