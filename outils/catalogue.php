@@ -113,6 +113,7 @@ usort($apps, fn($x, $y) => ($x['order'] <=> $y['order']) ?: strcasecmp($x['name'
 
 $store = null;
 foreach (assets($storeJson) as $name => $asset) {
+    if ($name !== 'SyllaProStore.apk' && $name !== 'MonStoreTV.apk') continue;
     if (!preg_match('/\.apk$/i', $name) || !is_file("$storeDir/$name")) continue;
     $p = new ApkParser("$storeDir/$name");
     $store = [
@@ -127,8 +128,26 @@ foreach (assets($storeJson) as $name => $asset) {
     echo "✔ Store v{$store['versionName']}\n";
 }
 
+// Annonces, bandeau défilant et blocage (store/annonces.json, images dans store/annonces/)
+$ann = json_decode(@file_get_contents("$root/store/annonces.json"), true) ?: [];
+$img = $ann['annonce']['image'] ?? '';
+if ($img !== '' && !preg_match('#^https?://#', $img)) {
+    $src = "$root/store/" . ltrim($img, '/');
+    if (!is_file($src)) $src = "$root/store/annonces/" . basename($img);
+    if (is_file($src)) {
+        @mkdir("$out/annonces", 0755, true);
+        copy($src, "$out/annonces/" . basename($src));
+        $ann['annonce']['image'] = $base . 'annonces/' . rawurlencode(basename($src)) . '?v=' . substr(md5_file($src), 0, 8);
+    } else {
+        $ann['annonce']['image'] = '';
+    }
+}
+if (!empty($ann['blocage']['actif'])) echo "⚠ Application BLOQUÉE\n";
+
 $catalog = [
     'name' => $config['name'] ?? 'SYLLAPRO STORE',
+    'contacts' => $config['contacts'] ?? [],
+    'annonces' => (object)$ann,
     'updated' => time(),
     'store' => $store,
     'apps' => $apps,

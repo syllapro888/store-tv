@@ -87,6 +87,10 @@ x.open('GET', 'catalog.json?t=' + Date.now());
 x.onload = function () {
   try {
     var c = JSON.parse(x.responseText);
+    if (c.name) {
+      document.querySelector('h1').textContent = c.name;
+      document.title = c.name + ' — Télécharger';
+    }
     if (c.store) {
       document.getElementById('dl').href = c.store.url;
       var s = c.store.size;

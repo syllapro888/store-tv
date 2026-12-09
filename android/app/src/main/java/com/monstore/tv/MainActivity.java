@@ -70,6 +70,7 @@ public class MainActivity extends Activity implements StoreManager.Listener {
         store.addListener(this);
         store.refreshInstalled();
         onStoreChanged();
+        store.refreshIfOld();
         if (pendingInstall != null && store.canInstall()) {
             AppItem a = pendingInstall;
             pendingInstall = null;
@@ -124,6 +125,24 @@ public class MainActivity extends Activity implements StoreManager.Listener {
         return Color.rgb(r, g, b);
     }
 
+    private TextView bannerView;
+    private LinearLayout contactHolder;
+    private LinearLayout blockOverlay;
+    private LinearLayout mainRoot;
+    private TextView blockTitleView, blockMsgView;
+    private LinearLayout blockContacts;
+    private Button blockRefresh;
+    private String contactsKey = "";
+    private boolean annShownThisSession;
+
+    /** Contacts : ceux du serveur, sinon ceux de Config */
+    private List<String[]> contacts() {
+        List<String[]> l = new ArrayList<>();
+        if (store.catalog != null && !store.catalog.contacts.isEmpty()) return store.catalog.contacts;
+        for (int i = 0; i < Config.PHONES.length; i++) l.add(new String[]{Config.PHONES[i], Config.WHATSAPP[i]});
+        return l;
+    }
+
     /** true sur un téléphone ou une tablette tactile, false sur une box / TV */
     private boolean phone;
 
@@ -159,14 +178,17 @@ public class MainActivity extends Activity implements StoreManager.Listener {
             t.setTextColor(0xFFE8ECF5);
             t.setTextSize(18);
             t.setTypeface(Typeface.DEFAULT_BOLD);
-            t.setText("📞 " + TextUtils.join("   ·   ", Config.PHONES) + "   (appel / WhatsApp)");
+            List<String> nums = new ArrayList<>();
+            for (String[] c : contacts()) nums.add(c[0]);
+            t.setText("📞 " + TextUtils.join("   ·   ", nums) + "   (appel / WhatsApp)");
             bar.addView(t);
             return bar;
         }
         // Téléphone : un bouton WhatsApp par numéro, appui long = appeler
-        for (int i = 0; i < Config.PHONES.length; i++) {
-            final String wa = Config.WHATSAPP[i];
-            Button b = makeButton("WhatsApp " + Config.PHONES[i], 0xFF1DA851);
+        List<String[]> cs = contacts();
+        for (int i = 0; i < cs.size(); i++) {
+            final String wa = cs.get(i)[1].isEmpty() ? cs.get(i)[0].replaceAll("[^0-9]", "") : cs.get(i)[1];
+            Button b = makeButton("WhatsApp " + cs.get(i)[0], 0xFF1DA851);
             b.setTextSize(13);
             b.setPadding(dp(10), dp(6), dp(10), dp(6));
             b.setMinHeight(0);
@@ -182,6 +204,106 @@ public class MainActivity extends Activity implements StoreManager.Listener {
             bar.addView(b, lp);
         }
         return bar;
+    }
+
+    private View makeBanner() {
+        bannerView = new TextView(this);
+        bannerView.setTextColor(Color.WHITE);
+        bannerView.setTextSize(phone ? 14 : 18);
+        bannerView.setTypeface(Typeface.DEFAULT_BOLD);
+        bannerView.setBackground(rounded(0xFFB91C1C, 0, 10));
+        bannerView.setPadding(dp(12), dp(8), dp(12), dp(8));
+        bannerView.setSingleLine(true);
+        bannerView.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+        bannerView.setMarqueeRepeatLimit(-1);
+        bannerView.setHorizontallyScrolling(true);
+        bannerView.setFocusable(false);
+        bannerView.setVisibility(View.GONE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(phone ? 8 : 12);
+        bannerView.setLayoutParams(lp);
+        return bannerView;
+    }
+
+    private View makeBlockOverlay() {
+        blockOverlay = new LinearLayout(this);
+        blockOverlay.setOrientation(LinearLayout.VERTICAL);
+        blockOverlay.setGravity(Gravity.CENTER);
+        blockOverlay.setBackgroundColor(0xF20B1020);
+        blockOverlay.setPadding(dp(32), dp(32), dp(32), dp(32));
+        blockOverlay.setClickable(true); // bloque les clics vers la liste
+        blockOverlay.setVisibility(View.GONE);
+
+        ImageView lock = new ImageView(this);
+        lock.setImageResource(getApplicationInfo().icon);
+        blockOverlay.addView(lock, new LinearLayout.LayoutParams(dp(72), dp(72)));
+
+        blockTitleView = new TextView(this);
+        blockTitleView.setTextColor(Color.WHITE);
+        blockTitleView.setTextSize(phone ? 22 : 30);
+        blockTitleView.setTypeface(Typeface.DEFAULT_BOLD);
+        blockTitleView.setGravity(Gravity.CENTER);
+        blockTitleView.setPadding(0, dp(18), 0, dp(10));
+        blockOverlay.addView(blockTitleView);
+
+        blockMsgView = new TextView(this);
+        blockMsgView.setTextColor(0xFFC7CDE0);
+        blockMsgView.setTextSize(phone ? 16 : 20);
+        blockMsgView.setGravity(Gravity.CENTER);
+        blockMsgView.setPadding(0, 0, 0, dp(22));
+        blockOverlay.addView(blockMsgView);
+
+        blockContacts = new LinearLayout(this);
+        blockContacts.setGravity(Gravity.CENTER);
+        blockOverlay.addView(blockContacts, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        blockRefresh = makeButton("⟳  Réessayer", 0xFF263049);
+        blockRefresh.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { store.refresh(); }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(22);
+        blockOverlay.addView(blockRefresh, lp);
+        return blockOverlay;
+    }
+
+    private void showAnnouncement(final Catalog c) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(14), dp(18), dp(6));
+        if (!c.annImage.isEmpty()) {
+            ImageView img = new ImageView(this);
+            img.setAdjustViewBounds(true);
+            img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            int maxH = (int) (getResources().getDisplayMetrics().heightPixels * (phone ? 0.45 : 0.55));
+            img.setMaxHeight(maxH);
+            IconLoader.load(this, c.annImage, img, 900);
+            box.addView(img, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        if (!c.annText.isEmpty()) {
+            TextView t = new TextView(this);
+            t.setText(c.annText);
+            t.setTextSize(phone ? 15 : 18);
+            t.setPadding(0, dp(12), 0, 0);
+            box.addView(t);
+        }
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(box);
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setView(sv)
+                .setNegativeButton("Fermer", null);
+        if (!c.annTitle.isEmpty()) b.setTitle(c.annTitle);
+        if (!c.annLink.isEmpty()) {
+            b.setPositiveButton(c.annButton.isEmpty() ? "Voir" : c.annButton, new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    String link = c.annLink.trim();
+                    if (link.matches("^[0-9 +]{8,}$")) link = "https://wa.me/" + link.replaceAll("[^0-9]", "");
+                    else if (!link.matches("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")) link = "https://" + link;
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link))); } catch (Exception ignored) { }
+                }
+            });
+        }
+        dialog = b.show();
     }
 
     private void buildUi() {
@@ -233,7 +355,10 @@ public class MainActivity extends Activity implements StoreManager.Listener {
             root.addView(header);
             LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             cl.topMargin = dp(10);
-            root.addView(contactBar(), cl);
+            contactHolder = new LinearLayout(this);
+            contactHolder.addView(contactBar(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            root.addView(contactHolder, cl);
+            root.addView(makeBanner());
             btnUpdateAll.setTextSize(14);
             LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             ul.topMargin = dp(8);
@@ -247,7 +372,10 @@ public class MainActivity extends Activity implements StoreManager.Listener {
             LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             cl.topMargin = dp(8);
             cl.leftMargin = dp(58);
-            root.addView(contactBar(), cl);
+            contactHolder = new LinearLayout(this);
+            contactHolder.addView(contactBar(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            root.addView(contactHolder, cl);
+            root.addView(makeBanner());
         }
 
         selfBanner = makeButton("", ACCENT);
@@ -299,7 +427,11 @@ public class MainActivity extends Activity implements StoreManager.Listener {
                 : "OK : installer / ouvrir · Appui long sur OK : plus d'options");
         root.addView(hint);
 
-        setContentView(root);
+        mainRoot = root;
+        FrameLayout outer = new FrameLayout(this);
+        outer.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        outer.addView(makeBlockOverlay(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(outer);
         if (!phone) grid.requestFocus();
     }
 
@@ -336,6 +468,43 @@ public class MainActivity extends Activity implements StoreManager.Listener {
         }
         adapter.setItems(store.items);
 
+        Catalog c = store.catalog;
+        // bandeau défilant
+        if (c != null && !c.banner.isEmpty()) {
+            if (!c.banner.contentEquals(bannerView.getText())) bannerView.setText(c.banner + "          ");
+            bannerView.setVisibility(View.VISIBLE);
+            bannerView.setSelected(true);
+        } else {
+            bannerView.setVisibility(View.GONE);
+        }
+        // contacts envoyés par le serveur
+        StringBuilder key = new StringBuilder();
+        for (String[] x : contacts()) key.append(x[0]).append(x[1]);
+        if (!key.toString().equals(contactsKey)) {
+            contactsKey = key.toString();
+            contactHolder.removeAllViews();
+            contactHolder.addView(contactBar(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            blockContacts.removeAllViews();
+            blockContacts.addView(contactBar(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        // blocage temporaire
+        boolean blocked = c != null && c.blocked && (store.selfUpdate == null);
+        if (blocked) {
+            blockTitleView.setText(c.blockTitle.isEmpty() ? "Application temporairement indisponible" : c.blockTitle);
+            blockMsgView.setText(c.blockMessage);
+            if (blockOverlay.getVisibility() != View.VISIBLE) {
+                blockOverlay.setVisibility(View.VISIBLE);
+                mainRoot.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+                if (dialog != null && dialog.isShowing()) dialog.dismiss();
+                blockRefresh.requestFocus();
+            }
+            return;
+        } else if (blockOverlay.getVisibility() == View.VISIBLE) {
+            blockOverlay.setVisibility(View.GONE);
+            mainRoot.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            if (!phone) grid.requestFocus();
+        }
+
         if (!store.loading && store.loadError == null && !store.items.isEmpty()) maybePrompt();
     }
 
@@ -346,6 +515,16 @@ public class MainActivity extends Activity implements StoreManager.Listener {
 
     private void maybePrompt() {
         if (dialog != null && dialog.isShowing()) return;
+        Catalog c = store.catalog;
+        if (c != null && c.annActive && !c.offline && !annShownThisSession) {
+            android.content.SharedPreferences p = getSharedPreferences("store", MODE_PRIVATE);
+            if (c.annAlways || !c.annId.equals(p.getString("annSeen", ""))) {
+                annShownThisSession = true;
+                p.edit().putString("annSeen", c.annId).apply();
+                showAnnouncement(c);
+                return;
+            }
+        }
         if (store.selfUpdate != null && !store.selfUpdate.isBusy() && !promptedSelf) {
             promptedSelf = true;
             dialog = new AlertDialog.Builder(this)

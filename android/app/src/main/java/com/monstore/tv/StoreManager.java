@@ -50,6 +50,13 @@ public class StoreManager {
     public boolean loading;
     public String loadError;
     public boolean offline;
+    public Catalog catalog; // dernier catalogue (annonces, blocage, contacts)
+    private long lastRefresh;
+
+    /** Rafraîchit si le dernier chargement date de plus de 2 minutes */
+    public void refreshIfOld() {
+        if (System.currentTimeMillis() - lastRefresh > 2 * 60 * 1000) refresh();
+    }
 
     private final ArrayDeque<AppItem> queue = new ArrayDeque<>();
     private AppItem current;
@@ -93,6 +100,7 @@ public class StoreManager {
     public void refresh() {
         if (loading) return;
         loading = true;
+        lastRefresh = System.currentTimeMillis();
         loadError = null;
         notifyChanged();
         new Thread(new Runnable() {
@@ -117,6 +125,7 @@ public class StoreManager {
         loading = false;
         offline = c.offline;
         storeName = c.name;
+        catalog = c;
         // garder les états des applications en cours de traitement
         List<AppItem> fresh = new ArrayList<>();
         for (AppItem n : c.apps) {

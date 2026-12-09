@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Même clé de signature que le Store (fabriquée par la compilation GitHub)
+def keyProps = new Properties()
+def keyFile = file('../app/signature.properties')
+if (keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
+
+android {
+    namespace 'com.syllapro.admin'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.syllapro.admin"
+        minSdk 21
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('../app/' + keyProps.getProperty('storeFile', 'store.jks'))
+            storeType keyProps.getProperty('storeType', 'PKCS12')
+            storePassword keyProps.getProperty('storePassword')
+            keyAlias keyProps.getProperty('keyAlias')
+            keyPassword keyProps.getProperty('keyPassword')
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    applicationVariants.all { variant ->
+        variant.outputs.all {
+            outputFileName = "SyllaProAdmin-v${variant.versionName}.apk"
+        }
+    }
+}

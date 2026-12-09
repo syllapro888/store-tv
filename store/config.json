@@ -2,5 +2,15 @@
   "name": "SYLLAPRO STORE",
   "site": "https://syllapro888.github.io/store-tv",
   "repo": "syllapro888/store-tv",
-  "changelog": ""
+  "changelog": "",
+  "contacts": [
+    {
+      "numero": "06 998 16 16",
+      "whatsapp": "242069981616"
+    },
+    {
+      "numero": "05 692 62 62",
+      "whatsapp": "242056926262"
+    }
+  ]
 }

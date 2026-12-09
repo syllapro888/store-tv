@@ -32,3 +32,15 @@ Dans `android/app/build.gradle`, augmentez `versionCode` (1 → 2 → 3…) et `
 
 ## Clé de signature
 La clé est fabriquée automatiquement à chaque compilation à partir du secret `STORE_PASSWORD` (outil `outils/cle.py`) : le même secret donne toujours la même clé. Ne modifiez et ne supprimez jamais ce secret : sinon les box ne pourront plus mettre à jour le Store. Gardez-en une copie en lieu sûr. (Le secret `STORE_KEYSTORE` n'est plus utilisé.)
+
+## SYLLAPRO ADMIN (application du téléphone de l'administrateur)
+Lien : https://github.com/syllapro888/store-tv/releases/download/admin/SyllaProAdmin.apk
+
+Depuis le téléphone, sans passer par GitHub :
+- ajouter / mettre à jour / supprimer un APK, renommer, masquer, changer la photo ;
+- **annonce / publicité** (titre, texte, image, bouton) affichée à l'ouverture du Store ;
+- **bandeau défilant** en haut du Store ;
+- **blocage temporaire** du Store (message + numéros) ;
+- nom du store et numéros.
+
+Tout est enregistré dans `store/annonces.json`, `store/apps.json`, `store/config.json` et `store/icons/`.

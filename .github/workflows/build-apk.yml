@@ -38,20 +38,23 @@ jobs:
           PW="$(printf '%s' "$STORE_PASSWORD" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
           printf "storeFile=store.jks\nstoreType=PKCS12\nstorePassword=%s\nkeyAlias=store\nkeyPassword=%s\n" "$PW" "$PW" > android/app/signature.properties
 
-      - name: Compiler
+      - name: Compiler les deux applications (Store + Admin)
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew :app:assembleRelease :admin:assembleRelease --no-daemon
           cp app/build/outputs/apk/release/*.apk ../SyllaProStore.apk
+          cp admin/build/outputs/apk/release/*.apk ../SyllaProAdmin.apk
 
-      - name: Publier l'APK dans la Release « store »
+      - name: Publier les APK
         run: |
-          gh release view store -R "$REPO" >/dev/null 2>&1 || gh release create store -R "$REPO" --title "SYLLAPRO STORE (application pour box)" --notes "Dernière version de l'application Store pour box Android. Lien direct : https://github.com/$REPO/releases/download/store/SyllaProStore.apk"
+          gh release view store -R "$REPO" >/dev/null 2>&1 || gh release create store -R "$REPO" --title "SYLLAPRO STORE (application pour box)" --notes "Dernière version de l'application Store. Lien direct : https://github.com/$REPO/releases/download/store/SyllaProStore.apk"
           gh release upload store SyllaProStore.apk -R "$REPO" --clobber
+          gh release view admin -R "$REPO" >/dev/null 2>&1 || gh release create admin -R "$REPO" --title "SYLLAPRO ADMIN (téléphone de l'administrateur)" --notes "Application d'administration. Lien direct : https://github.com/$REPO/releases/download/admin/SyllaProAdmin.apk"
+          gh release upload admin SyllaProAdmin.apk -R "$REPO" --clobber
           gh workflow run publier.yml -R "$REPO" --ref main
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SyllaProStore-apk
-          path: SyllaProStore.apk
+          name: apk
+          path: '*.apk'

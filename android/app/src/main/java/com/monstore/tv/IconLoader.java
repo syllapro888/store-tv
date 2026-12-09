@@ -24,12 +24,17 @@ final class IconLoader {
     private IconLoader() {}
 
     static void load(final Context ctx, final String url, final ImageView view) {
+        load(ctx, url, view, 192);
+    }
+
+    static void load(final Context ctx, final String url, final ImageView view, final int maxWidth) {
         view.setTag(url);
         if (url == null || url.isEmpty()) {
             view.setImageResource(ctx.getApplicationInfo().icon);
             return;
         }
-        Bitmap b = MEM.get(url);
+        final String key = url + "#" + maxWidth;
+        Bitmap b = MEM.get(key);
         if (b != null) {
             view.setImageBitmap(b);
             return;
@@ -38,10 +43,10 @@ final class IconLoader {
         final Context app = ctx.getApplicationContext();
         POOL.execute(new Runnable() {
             @Override public void run() {
-                final Bitmap bmp = fetch(app, url);
+                final Bitmap bmp = fetch(app, url, maxWidth);
                 MAIN.post(new Runnable() {
                     @Override public void run() {
-                        if (bmp != null) MEM.put(url, bmp);
+                        if (bmp != null) MEM.put(key, bmp);
                         if (url.equals(view.getTag())) {
                             if (bmp != null) view.setImageBitmap(bmp);
                             else view.setImageResource(app.getApplicationInfo().icon);
@@ -52,7 +57,7 @@ final class IconLoader {
         });
     }
 
-    private static Bitmap fetch(Context ctx, String url) {
+    private static Bitmap fetch(Context ctx, String url, int maxWidth) {
         File dir = new File(ctx.getCacheDir(), "icons");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
@@ -74,7 +79,7 @@ final class IconLoader {
             o.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(f.getPath(), o);
             int sample = 1;
-            while (o.outWidth / (sample * 2) >= 192) sample *= 2;
+            while (o.outWidth / (sample * 2) >= maxWidth) sample *= 2;
             o = new BitmapFactory.Options();
             o.inSampleSize = sample;
             return BitmapFactory.decodeFile(f.getPath(), o);

@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "SyllaProStore"
-include ':app'
+include ':app', ':admin'

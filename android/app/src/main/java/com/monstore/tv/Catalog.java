@@ -10,7 +10,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,6 +18,14 @@ public class Catalog {
     public String name = "";
     public AppItem store; // nouvelle version du Store lui-même (peut être null)
     public final List<AppItem> apps = new ArrayList<>();
+
+    // Annonces gérées depuis SYLLAPRO ADMIN
+    public boolean blocked;
+    public String blockTitle = "", blockMessage = "";
+    public String banner = "";
+    public boolean annActive, annAlways;
+    public String annId = "", annTitle = "", annText = "", annImage = "", annButton = "", annLink = "";
+    public final List<String[]> contacts = new ArrayList<>(); // {numéro affiché, numéro WhatsApp}
 
     public static Catalog parse(String json) throws Exception {
         JSONObject o = new JSONObject(json);
@@ -29,6 +36,36 @@ public class Catalog {
             c.store = item(s);
             c.store.name = c.name;
             c.store.isStoreSelf = true;
+        }
+        JSONObject an = o.optJSONObject("annonces");
+        if (an != null) {
+            JSONObject b = an.optJSONObject("blocage");
+            if (b != null && b.optBoolean("actif")) {
+                c.blocked = true;
+                c.blockTitle = b.optString("titre", "");
+                c.blockMessage = b.optString("message", "");
+            }
+            JSONObject ba = an.optJSONObject("bandeau");
+            if (ba != null && ba.optBoolean("actif")) c.banner = ba.optString("texte", "").trim();
+            JSONObject a = an.optJSONObject("annonce");
+            if (a != null && a.optBoolean("actif")) {
+                c.annActive = true;
+                c.annAlways = a.optBoolean("toujours");
+                c.annId = a.optString("id", "");
+                c.annTitle = a.optString("titre", "");
+                c.annText = a.optString("texte", "");
+                c.annImage = a.optString("image", "");
+                c.annButton = a.optString("bouton", "");
+                c.annLink = a.optString("lien", "");
+            }
+        }
+        JSONArray ct = o.optJSONArray("contacts");
+        if (ct != null) {
+            for (int i = 0; i < ct.length(); i++) {
+                JSONObject x = ct.optJSONObject(i);
+                if (x != null && !x.optString("numero").isEmpty())
+                    c.contacts.add(new String[]{x.optString("numero"), x.optString("whatsapp", "")});
+            }
         }
         JSONArray arr = o.optJSONArray("apps");
         if (arr != null) {

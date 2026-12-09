@@ -1,0 +1,21 @@
+{
+  "blocage": {
+    "actif": false,
+    "titre": "Application temporairement indisponible",
+    "message": "Contactez-nous pour réactiver votre accès."
+  },
+  "annonce": {
+    "actif": false,
+    "id": "1",
+    "titre": "",
+    "texte": "",
+    "image": "",
+    "bouton": "",
+    "lien": "",
+    "toujours": false
+  },
+  "bandeau": {
+    "actif": false,
+    "texte": ""
+  }
+}
