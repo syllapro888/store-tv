@@ -38,15 +38,15 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
-          cp app/build/outputs/apk/release/*.apk ../MonStoreTV.apk
+          cp app/build/outputs/apk/release/*.apk ../SyllaProStore.apk
 
       - name: Publier l'APK dans la Release « store »
         run: |
-          gh release view store -R "$REPO" >/dev/null 2>&1 || gh release create store -R "$REPO" --title "Mon Store TV (application pour box)" --notes "Dernière version de l'application Store pour box Android. Lien direct : https://github.com/$REPO/releases/download/store/MonStoreTV.apk"
-          gh release upload store MonStoreTV.apk -R "$REPO" --clobber
+          gh release view store -R "$REPO" >/dev/null 2>&1 || gh release create store -R "$REPO" --title "Sylla Pro App Store (application pour box)" --notes "Dernière version de l'application Store pour box Android. Lien direct : https://github.com/$REPO/releases/download/store/SyllaProStore.apk"
+          gh release upload store SyllaProStore.apk -R "$REPO" --clobber
           gh workflow run publier.yml -R "$REPO" --ref main
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MonStoreTV-apk
-          path: MonStoreTV.apk
+          name: SyllaProStore-apk
+          path: SyllaProStore.apk

@@ -8,7 +8,7 @@
 <link rel="manifest" href="admin.webmanifest">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
-<title>Admin — Mon Store TV</title>
+<title>Admin — Sylla Pro App Store</title>
 <style>
 :root{--bg:#0b1020;--card:#151b2e;--line:#263049;--txt:#e8ecf5;--mut:#8b94ad;--acc:#3b82f6;--ok:#22c55e;--bad:#ef4444}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt);font-size:16px}
@@ -62,7 +62,7 @@ ol{padding-left:20px;line-height:1.6}
 </div>
 
 <div id="appView" class="hidden">
-<header><h1 id="title">Mon Store TV</h1><button class="btn small" id="logout">Quitter</button></header>
+<header><h1 id="title">Sylla Pro App Store</h1><button class="btn small" id="logout">Quitter</button></header>
 <main>
   <input type="file" id="file" accept=".apk,application/vnd.android.package-archive" class="hidden">
   <button class="btn pri big" id="addBtn">＋ Ajouter ou mettre à jour un APK</button>
@@ -154,7 +154,7 @@ async function load() {
 
 function render() {
   const c = catalog, s = c.store;
-  $('#title').textContent = c.name || 'Mon Store TV';
+  $('#title').textContent = c.name || 'Sylla Pro App Store';
   const page = location.href.replace(/admin\.html.*$/, '');
   $('#storeCard').innerHTML = (s
     ? `<div class="app"><img src="icon.png" alt=""><div class="t"><div class="n">Version ${esc(s.versionName)} <span class="mut">(code ${s.versionCode})</span></div><div class="mut">${fmt(s.size)}</div></div></div>`

@@ -1,11 +1,11 @@
-# Mon Store TV
+# Sylla Pro App Store
 
 Magasin d'applications privé pour box Android, hébergé à 100 % sur GitHub (gratuit).
 
 | Quoi | Adresse |
 |---|---|
 | **Page de téléchargement (clients)** | https://syllapro888.github.io/store-tv/ |
-| **Lien direct de l'APK** | https://github.com/syllapro888/store-tv/releases/download/store/MonStoreTV.apk |
+| **Lien direct de l'APK** | https://github.com/syllapro888/store-tv/releases/download/store/SyllaProStore.apk |
 | **Admin (votre téléphone)** | https://syllapro888.github.io/store-tv/admin.html |
 | **Fichiers APK des applications** | Releases → `apps` |
 

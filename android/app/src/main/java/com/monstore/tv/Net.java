@@ -18,7 +18,7 @@ final class Net {
             con.setConnectTimeout(20000);
             con.setReadTimeout(30000);
             con.setInstanceFollowRedirects(false);
-            con.setRequestProperty("User-Agent", "MonStoreTV");
+            con.setRequestProperty("User-Agent", "SyllaProStore");
             if (range != null) con.setRequestProperty("Range", range);
             int code = con.getResponseCode();
             if (code >= 300 && code < 400 && con.getHeaderField("Location") != null) {
