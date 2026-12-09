@@ -31,4 +31,4 @@ Le nom du store se change dans `store/config.json`.
 Dans `android/app/build.gradle`, augmentez `versionCode` (1 → 2 → 3…) et `versionName`, puis enregistrez (commit). GitHub compile et publie : toutes les box proposent la nouvelle version.
 
 ## Clé de signature
-Elle est stockée dans les secrets du dépôt (`STORE_KEYSTORE`, `STORE_PASSWORD`). Ne les supprimez jamais : sans la même clé, les box ne peuvent plus mettre à jour le Store.
+La clé est fabriquée automatiquement à chaque compilation à partir du secret `STORE_PASSWORD` (outil `outils/cle.py`) : le même secret donne toujours la même clé. Ne modifiez et ne supprimez jamais ce secret : sinon les box ne pourront plus mettre à jour le Store. Gardez-en une copie en lieu sûr. (Le secret `STORE_KEYSTORE` n'est plus utilisé.)

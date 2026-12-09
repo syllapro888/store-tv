@@ -25,6 +25,7 @@ android {
     signingConfigs {
         release {
             storeFile file(keyProps.getProperty('storeFile', 'store.jks'))
+            storeType keyProps.getProperty('storeType', 'PKCS12')
             storePassword keyProps.getProperty('storePassword')
             keyAlias keyProps.getProperty('keyAlias')
             keyPassword keyProps.getProperty('keyPassword')

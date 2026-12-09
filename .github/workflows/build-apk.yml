@@ -24,17 +24,19 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Clé de signature
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Clé de signature (fabriquée à partir du secret STORE_PASSWORD)
         env:
-          KS: ${{ secrets.STORE_KEYSTORE }}
-          PW: ${{ secrets.STORE_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
         run: |
-          if [ -z "$KS" ] || [ -z "$PW" ]; then echo "::error::Secrets STORE_KEYSTORE / STORE_PASSWORD manquants"; exit 1; fi
-          PW="$(printf '%s' "$PW" | tr -d ' \r\n\t')"
-          printf '%s' "$KS" | tr -d ' \r\n\t' | base64 -d > android/app/store.jks
-          echo "Empreinte clé : $(sha256sum android/app/store.jks | cut -c1-12)"
-          echo "Taille de la clé : $(stat -c %s android/app/store.jks) octets (attendu : 2646) · mot de passe : ${#PW} caractères (attendu : 24)"
-          printf "storeFile=store.jks\nstorePassword=%s\nkeyAlias=store\nkeyPassword=%s\n" "$PW" "$PW" > android/app/signature.properties
+          if [ -z "$STORE_PASSWORD" ]; then echo "::error::Secret STORE_PASSWORD manquant"; exit 1; fi
+          pip install --quiet cryptography==50.0.1
+          python3 outils/cle.py android/app/store.jks
+          PW="$(printf '%s' "$STORE_PASSWORD" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          printf "storeFile=store.jks\nstoreType=PKCS12\nstorePassword=%s\nkeyAlias=store\nkeyPassword=%s\n" "$PW" "$PW" > android/app/signature.properties
 
       - name: Compiler
         working-directory: android
