@@ -124,11 +124,73 @@ public class MainActivity extends Activity implements StoreManager.Listener {
         return Color.rgb(r, g, b);
     }
 
+    /** true sur un téléphone ou une tablette tactile, false sur une box / TV */
+    private boolean phone;
+
+    private boolean detectPhone() {
+        android.app.UiModeManager ui = (android.app.UiModeManager) getSystemService(UI_MODE_SERVICE);
+        if (ui != null && ui.getCurrentModeType() == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) return false;
+        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) return false;
+        return getResources().getConfiguration().smallestScreenWidthDp < 600;
+    }
+
+    private void openWhatsApp(String number) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + number + "?text=" + Uri.encode("Bonjour SYLLAPRO STORE"))));
+        } catch (Exception e) {
+            Toast.makeText(this, "WhatsApp introuvable", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void callNumber(String number) {
+        try {
+            startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:+" + number)));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private View contactBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        if (!phone) {
+            // Box / TV : numéros en texte, bien visibles
+            TextView t = new TextView(this);
+            t.setTextColor(0xFFE8ECF5);
+            t.setTextSize(18);
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setText("📞 " + TextUtils.join("   ·   ", Config.PHONES) + "   (appel / WhatsApp)");
+            bar.addView(t);
+            return bar;
+        }
+        // Téléphone : un bouton WhatsApp par numéro, appui long = appeler
+        for (int i = 0; i < Config.PHONES.length; i++) {
+            final String wa = Config.WHATSAPP[i];
+            Button b = makeButton("WhatsApp " + Config.PHONES[i], 0xFF1DA851);
+            b.setTextSize(13);
+            b.setPadding(dp(10), dp(6), dp(10), dp(6));
+            b.setMinHeight(0);
+            b.setMinimumHeight(0);
+            b.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { openWhatsApp(wa); }
+            });
+            b.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override public boolean onLongClick(View v) { callNumber(wa); return true; }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            if (i > 0) lp.leftMargin = dp(8);
+            bar.addView(b, lp);
+        }
+        return bar;
+    }
+
     private void buildUi() {
+        phone = detectPhone();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
-        root.setPadding(dp(48), dp(24), dp(48), dp(16));
+        if (phone) root.setPadding(dp(14), dp(14), dp(14), dp(6));
+        else root.setPadding(dp(48), dp(24), dp(48), dp(16));
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -136,13 +198,14 @@ public class MainActivity extends Activity implements StoreManager.Listener {
 
         ImageView logo = new ImageView(this);
         logo.setImageResource(getApplicationInfo().icon);
-        header.addView(logo, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        int ls = phone ? 36 : 44;
+        header.addView(logo, new LinearLayout.LayoutParams(dp(ls), dp(ls)));
 
         title = new TextView(this);
         title.setTextColor(Color.WHITE);
-        title.setTextSize(26);
+        title.setTextSize(phone ? 20 : 26);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setPadding(dp(14), 0, dp(14), 0);
+        title.setPadding(dp(phone ? 10 : 14), 0, dp(phone ? 6 : 14), 0);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setText(getApplicationInfo().loadLabel(getPackageManager()));
@@ -150,43 +213,62 @@ public class MainActivity extends Activity implements StoreManager.Listener {
 
         status = new TextView(this);
         status.setTextColor(MUTED);
-        status.setTextSize(14);
-        status.setPadding(0, 0, dp(16), 0);
+        status.setTextSize(phone ? 12 : 14);
+        status.setPadding(0, 0, dp(phone ? 6 : 16), 0);
         header.addView(status);
 
         btnUpdateAll = makeButton("Tout mettre à jour", 0xFFB45309);
         btnUpdateAll.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { updateAll(); }
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = dp(12);
-        header.addView(btnUpdateAll, lp);
-
-        btnRefresh = makeButton("⟳  Actualiser", 0xFF263049);
+        btnRefresh = makeButton(phone ? "⟳" : "⟳  Actualiser", 0xFF263049);
         btnRefresh.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { store.refresh(); }
         });
-        header.addView(btnRefresh);
-        root.addView(header);
+
+        if (phone) {
+            btnRefresh.setTextSize(20);
+            btnRefresh.setPadding(dp(14), dp(4), dp(14), dp(4));
+            header.addView(btnRefresh);
+            root.addView(header);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cl.topMargin = dp(10);
+            root.addView(contactBar(), cl);
+            btnUpdateAll.setTextSize(14);
+            LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            ul.topMargin = dp(8);
+            root.addView(btnUpdateAll, ul);
+        } else {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(12);
+            header.addView(btnUpdateAll, lp);
+            header.addView(btnRefresh);
+            root.addView(header);
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cl.topMargin = dp(8);
+            cl.leftMargin = dp(58);
+            root.addView(contactBar(), cl);
+        }
 
         selfBanner = makeButton("", ACCENT);
+        if (phone) selfBanner.setTextSize(14);
         selfBanner.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { installSelf(); }
         });
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bl.topMargin = dp(16);
+        bl.topMargin = dp(phone ? 8 : 16);
         root.addView(selfBanner, bl);
 
         FrameLayout frame = new FrameLayout(this);
         grid = new GridView(this);
         grid.setNumColumns(GridView.AUTO_FIT);
-        grid.setColumnWidth(dp(170));
+        grid.setColumnWidth(dp(phone ? 100 : 170));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        grid.setHorizontalSpacing(dp(18));
-        grid.setVerticalSpacing(dp(18));
-        grid.setPadding(0, dp(20), 0, dp(20));
+        grid.setHorizontalSpacing(dp(phone ? 8 : 18));
+        grid.setVerticalSpacing(dp(phone ? 8 : 18));
+        grid.setPadding(0, dp(phone ? 12 : 20), 0, dp(phone ? 12 : 20));
         grid.setClipToPadding(false);
-        grid.setSelector(rounded(0xFF26355F, Color.WHITE, 18));
+        grid.setSelector(phone ? new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT) : rounded(0xFF26355F, Color.WHITE, 18));
         grid.setDrawSelectorOnTop(false);
         grid.setCacheColorHint(Color.TRANSPARENT);
         adapter = new Adapter();
@@ -204,19 +286,21 @@ public class MainActivity extends Activity implements StoreManager.Listener {
 
         empty = new TextView(this);
         empty.setTextColor(MUTED);
-        empty.setTextSize(20);
+        empty.setTextSize(phone ? 16 : 20);
         empty.setGravity(Gravity.CENTER);
         frame.addView(empty, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         TextView hint = new TextView(this);
         hint.setTextColor(MUTED);
-        hint.setTextSize(13);
-        hint.setText("OK : installer / ouvrir · Appui long sur OK : plus d'options");
+        hint.setTextSize(phone ? 11 : 13);
+        hint.setGravity(phone ? Gravity.CENTER : Gravity.START);
+        hint.setText(phone ? "Toucher : installer / ouvrir · Appui long : plus d'options"
+                : "OK : installer / ouvrir · Appui long sur OK : plus d'options");
         root.addView(hint);
 
         setContentView(root);
-        grid.requestFocus();
+        if (!phone) grid.requestFocus();
     }
 
     // ------------------------------------------------------------------ mises à jour de l'écran
@@ -431,25 +515,27 @@ public class MainActivity extends Activity implements StoreManager.Listener {
                 LinearLayout card = new LinearLayout(MainActivity.this);
                 card.setOrientation(LinearLayout.VERTICAL);
                 card.setGravity(Gravity.CENTER_HORIZONTAL);
-                card.setPadding(dp(12), dp(16), dp(12), dp(14));
+                if (phone) card.setPadding(dp(6), dp(10), dp(6), dp(8));
+                else card.setPadding(dp(12), dp(16), dp(12), dp(14));
                 card.setBackground(rounded(CARD, 0, 18));
 
                 h.icon = new ImageView(MainActivity.this);
                 h.icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                card.addView(h.icon, new LinearLayout.LayoutParams(dp(84), dp(84)));
+                int is = phone ? 56 : 84;
+                card.addView(h.icon, new LinearLayout.LayoutParams(dp(is), dp(is)));
 
                 h.name = new TextView(MainActivity.this);
                 h.name.setTextColor(Color.WHITE);
-                h.name.setTextSize(16);
+                h.name.setTextSize(phone ? 13 : 16);
                 h.name.setTypeface(Typeface.DEFAULT_BOLD);
                 h.name.setGravity(Gravity.CENTER);
                 h.name.setMaxLines(1);
                 h.name.setEllipsize(TextUtils.TruncateAt.END);
-                h.name.setPadding(0, dp(10), 0, dp(2));
+                h.name.setPadding(0, dp(phone ? 6 : 10), 0, dp(2));
                 card.addView(h.name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
                 h.status = new TextView(MainActivity.this);
-                h.status.setTextSize(13);
+                h.status.setTextSize(phone ? 11 : 13);
                 h.status.setGravity(Gravity.CENTER);
                 h.status.setMaxLines(2);
                 h.status.setEllipsize(TextUtils.TruncateAt.END);
@@ -464,7 +550,8 @@ public class MainActivity extends Activity implements StoreManager.Listener {
 
                 // marge pour laisser voir le cadre de sélection
                 FrameLayout wrap = new FrameLayout(MainActivity.this);
-                wrap.setPadding(dp(5), dp(5), dp(5), dp(5));
+                int wp = phone ? 0 : 5;
+                wrap.setPadding(dp(wp), dp(wp), dp(wp), dp(wp));
                 wrap.addView(card);
                 wrap.setTag(h);
                 convert = wrap;

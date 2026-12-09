@@ -13,5 +13,10 @@ public final class Config {
     /** Vérification automatique des mises à jour en arrière-plan (heures) */
     public static final int CHECK_INTERVAL_HOURS = 6;
 
+    /** Numéros affichés en haut de l'application */
+    public static final String[] PHONES = {"06 998 16 16", "05 692 62 62"};
+    /** Mêmes numéros au format international pour WhatsApp (sans +) */
+    public static final String[] WHATSAPP = {"242069981616", "242056926262"};
+
     private Config() {}
 }
