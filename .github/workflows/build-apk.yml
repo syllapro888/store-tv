@@ -30,7 +30,9 @@ jobs:
           PW: ${{ secrets.STORE_PASSWORD }}
         run: |
           if [ -z "$KS" ] || [ -z "$PW" ]; then echo "::error::Secrets STORE_KEYSTORE / STORE_PASSWORD manquants"; exit 1; fi
-          echo "$KS" | base64 -d > android/app/store.jks
+          PW="$(printf '%s' "$PW" | tr -d ' \r\n\t')"
+          printf '%s' "$KS" | tr -d ' \r\n\t' | base64 -d > android/app/store.jks
+          echo "Taille de la clé : $(stat -c %s android/app/store.jks) octets (attendu : 2646) · mot de passe : ${#PW} caractères (attendu : 24)"
           printf "storeFile=store.jks\nstorePassword=%s\nkeyAlias=store\nkeyPassword=%s\n" "$PW" "$PW" > android/app/signature.properties
 
       - name: Compiler
