@@ -85,16 +85,35 @@ foreach ($allByPkg as $pkg => $list) {
         echo "  ✖ {$old['name']} v{$old['versionName']} : au-delà des $maxVersions versions gardées, supprimée\n";
         $toDelete[] = $old['assetId'];
     }
+    // noms de versions choisis dans l'admin : store/apps.json → "versionNames": {"40": "4.0 Pro"}
+    $names = $over[$pkg]['versionNames'] ?? [];
     $versionsByPkg[$pkg] = [];
     foreach ($kept as $v) {
+        $custom = trim((string)($names[(string)$v['versionCode']] ?? ''));
         $versionsByPkg[$pkg][] = [
             'versionCode' => $v['versionCode'],
-            'versionName' => $v['versionName'],
+            'versionName' => $custom !== '' ? $custom : $v['versionName'],
             'size' => $v['size'],
             'url' => $v['url'],
             'updated' => $v['updated'],
+            // infos pour l'admin (retirées du catalogue des box)
+            'apkVersionName' => $v['versionName'],
+            'id' => $v['assetId'],
+            'file' => $v['file'] . '.apk',
         ];
     }
+}
+
+/** Version installée par défaut : "defaultVersion" (versionCode) dans store/apps.json, sinon la plus récente */
+function defaultVersion(array $versions, $wanted)
+{
+    foreach ($versions as $v) if ($wanted !== null && (int)$v['versionCode'] === (int)$wanted) return $v;
+    return $versions[0] ?? null;
+}
+function publicVersion(array $v)
+{
+    unset($v['apkVersionName'], $v['id'], $v['file']);
+    return $v;
 }
 
 // Photos personnalisées : store/icons/<nom de l'appli ou package>.png|jpg|webp
@@ -126,27 +145,36 @@ unset($a);
 
 $base = rtrim($config['site'] ?? '', '/') . '/';
 $apps = [];
+$adminApps = []; // toutes les applications, masquées comprises, pour SYLLAPRO ADMIN
 $i = 0;
 foreach ($byPkg as $pkg => $a) {
     $o = $over[$pkg] ?? [];
-    if (!empty($o['hidden'])) continue;
-    $apps[] = [
+    $versions = $versionsByPkg[$pkg] ?? [];
+    $d = defaultVersion($versions, $o['defaultVersion'] ?? null);
+    $app = [
         'package' => $pkg,
         'name' => ($o['name'] ?? '') !== '' ? $o['name'] : $a['name'],
         'description' => $o['description'] ?? '',
-        'versionCode' => $a['versionCode'],
-        'versionName' => $a['versionName'],
-        'size' => $a['size'],
-        'url' => $a['url'],
+        'versionCode' => $d['versionCode'] ?? $a['versionCode'],
+        'versionName' => $d['versionName'] ?? $a['versionName'],
+        'size' => $d['size'] ?? $a['size'],
+        'url' => $d['url'] ?? $a['url'],
         'icon' => $a['icon'] ? $base . $a['icon'] . '?v=' . ($a['iconVersion'] ?? $a['versionCode']) : '',
-        'updated' => $a['updated'],
+        'updated' => $d['updated'] ?? $a['updated'],
         'order' => (int)($o['order'] ?? (1000 + $i++)),
         'detectedName' => $a['name'],
         // toutes les versions disponibles, de la plus récente à la plus ancienne
-        'versions' => $versionsByPkg[$pkg] ?? [],
+        'versions' => array_map('publicVersion', $versions),
     ];
+    $adminApps[] = ['hidden' => !empty($o['hidden']), 'versions' => $versions] + $app;
+    if (!empty($o['hidden'])) continue;
+    $apps[] = $app;
 }
-usort($apps, fn($x, $y) => ($x['order'] <=> $y['order']) ?: strcasecmp($x['name'], $y['name']));
+$byOrder = fn($x, $y) => ($x['order'] <=> $y['order']) ?: strcasecmp($x['name'], $y['name']);
+usort($apps, $byOrder);
+usort($adminApps, $byOrder);
+file_put_contents("$out/admin.json", json_encode(['updated' => time(), 'versionsMax' => $maxVersions, 'apps' => $adminApps],
+    JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 
 $store = null;
 foreach (assets($storeJson) as $name => $asset) {

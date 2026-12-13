@@ -138,6 +138,13 @@ final class Gh {
         return r.json().getJSONObject("content").optString("sha");
     }
 
+    /** Liste un dossier du dépôt (nom, sha, path…) ; tableau vide s'il n'existe pas */
+    JSONArray listDir(String path) throws Exception {
+        Resp r = call("GET", "/contents/" + path + "?ref=main&t=" + System.currentTimeMillis(), null);
+        if (r.code == 404) return new JSONArray();
+        return ok(r).array();
+    }
+
     void deleteFile(String path, String sha, String message) throws Exception {
         JSONObject b = new JSONObject();
         b.put("message", message);

@@ -43,11 +43,13 @@ La clé est fabriquée automatiquement à chaque compilation à partir du secret
 ## SYLLAPRO ADMIN (application du téléphone de l'administrateur)
 Lien : https://github.com/syllapro888/store-tv/releases/download/admin/SyllaProAdmin.apk
 
-Depuis le téléphone, sans passer par GitHub :
-- ajouter / mettre à jour / supprimer un APK, renommer, masquer, changer la photo ;
-- **annonce / publicité** (titre, texte, image, bouton) affichée à l'ouverture du Store ;
-- **bandeau défilant** en haut du Store ;
-- **blocage temporaire** du Store (message + numéros) ;
-- nom du store et numéros.
+L'application fonctionne comme un **gestionnaire de fichiers** :
 
-Tout est enregistré dans `store/annonces.json`, `store/apps.json`, `store/config.json` et `store/icons/`.
+- **Accueil** : un dossier 📁 par application (avec sa photo), puis les dossiers des réglages (annonce, bandeau, blocage, nom et numéros, plus d'options). Bouton **＋ Ajouter un APK** en haut.
+- **Dossier d'une application** : grande photo (toucher pour la **changer** ou remettre celle d'origine), boutons Renommer, Description, Position, Masquer, Supprimer, et la liste des **versions** comme des fichiers 📄.
+- **Toucher une version** : la renommer (nom affiché sur les box), la mettre ⭐ **par défaut** (celle installée par un simple appui sur la box), copier son lien, la supprimer.
+- Touche Retour ou ← : revenir à l'accueil. ⟳ : actualiser.
+
+Un APK envoyé apparaît d'abord en ⏳ « en cours de rangement », puis se range tout seul dans le bon dossier après la publication (2 à 3 min).
+
+Noms de versions et version par défaut : `"versionNames"` et `"defaultVersion"` dans `store/apps.json`. Tout est enregistré dans `store/annonces.json`, `store/apps.json`, `store/config.json` et `store/icons/`.

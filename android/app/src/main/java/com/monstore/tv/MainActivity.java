@@ -684,7 +684,8 @@ public class MainActivity extends Activity implements StoreManager.Listener {
             String size = sizeText(v.size);
             if (!size.isEmpty()) t.append("  ·  ").append(size);
             if (v.updated > 0) t.append("  ·  ").append(df.format(new java.util.Date(v.updated * 1000L)));
-            if (i == 0) t.append("\n   ★ la plus récente");
+            if (v.versionCode == a.versionCode) t.append("\n   ★ recommandée");
+            else if (i == 0) t.append("\n   la plus récente");
             if (a.isInstalled() && v.versionCode == a.installedVersion) {
                 t.append(i == 0 ? "  ·  ✔ installée" : "\n   ✔ installée");
                 checked = i;
@@ -696,7 +697,8 @@ public class MainActivity extends Activity implements StoreManager.Listener {
                 .setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int which) {
                         d.dismiss();
-                        onVersionChosen(a, vs.get(which), which == 0);
+                        AppItem.Version v = vs.get(which);
+                        onVersionChosen(a, v, v.versionCode == a.versionCode);
                     }
                 })
                 .setNegativeButton("Annuler", null)
