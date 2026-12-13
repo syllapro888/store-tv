@@ -46,6 +46,10 @@ public class MainActivity extends Activity implements StoreManager.Listener {
     private GridView grid;
     private Adapter adapter;
     private AppItem pendingInstall;
+    private AppItem.Version pendingVersion;
+    // retour à une version plus ancienne : désinstallation puis installation
+    private AppItem downgradeApp;
+    private AppItem.Version downgradeVersion;
     private boolean pendingUpdateAll;
     private boolean promptedUpdates;
     private boolean promptedSelf;
@@ -73,8 +77,19 @@ public class MainActivity extends Activity implements StoreManager.Listener {
         store.refreshIfOld();
         if (pendingInstall != null && store.canInstall()) {
             AppItem a = pendingInstall;
+            AppItem.Version v = pendingVersion;
             pendingInstall = null;
-            store.enqueue(a);
+            pendingVersion = null;
+            store.enqueue(a, v);
+        }
+        if (downgradeApp != null) {
+            AppItem a = store.find(downgradeApp.pkg); // le catalogue a pu être rechargé entre-temps
+            if (a == null) a = downgradeApp;
+            AppItem.Version v = downgradeVersion;
+            downgradeApp = null;
+            downgradeVersion = null;
+            if (store.getInstalledVersion(a.pkg) < 0) install(a, v); // désinstallée : on installe la version choisie
+            else Toast.makeText(this, "Désinstallation annulée : " + a.name + " reste en v" + a.versionNameInstalled(store), Toast.LENGTH_LONG).show();
         }
         if (pendingUpdateAll && store.canInstall()) {
             pendingUpdateAll = false;
@@ -423,8 +438,8 @@ public class MainActivity extends Activity implements StoreManager.Listener {
         hint.setTextColor(MUTED);
         hint.setTextSize(phone ? 11 : 13);
         hint.setGravity(phone ? Gravity.CENTER : Gravity.START);
-        hint.setText(phone ? "Toucher : installer / ouvrir · Appui long : plus d'options"
-                : "OK : installer / ouvrir · Appui long sur OK : plus d'options");
+        hint.setText(phone ? "Toucher : installer / ouvrir · Appui long : plus d'options (choix de version…)"
+                : "OK : installer / ouvrir · Appui long sur OK : plus d'options (choix de version…)");
         root.addView(hint);
 
         mainRoot = root;
@@ -566,12 +581,18 @@ public class MainActivity extends Activity implements StoreManager.Listener {
     }
 
     private void install(AppItem a) {
+        install(a, null);
+    }
+
+    /** Installe une version précise (null = la plus récente) */
+    private void install(AppItem a, AppItem.Version v) {
         if (!store.canInstall()) {
             pendingInstall = a;
+            pendingVersion = v;
             askInstallPermission();
             return;
         }
-        store.enqueue(a);
+        store.enqueue(a, v);
     }
 
     private void installSelf() {
@@ -623,10 +644,15 @@ public class MainActivity extends Activity implements StoreManager.Listener {
             labels.add("Désinstaller");
             actions.add(new Runnable() { @Override public void run() { uninstall(a); } });
         } else {
-            labels.add("Installer");
+            labels.add("Installer (v" + a.versionName + ")");
             actions.add(new Runnable() { @Override public void run() { install(a); } });
         }
+        if (a.versions.size() > 1) {
+            labels.add("Choisir une version… (" + a.versions.size() + " disponibles)");
+            actions.add(new Runnable() { @Override public void run() { chooseVersion(a); } });
+        }
         String sub = "Disponible : v" + a.versionName + " · " + (a.size / 1048576) + " Mo";
+        if (a.isInstalled()) sub += "\nInstallée : v" + a.versionNameInstalled(store);
         new AlertDialog.Builder(this)
                 .setTitle(a.name + "\n" + sub + (TextUtils.isEmpty(a.description) ? "" : "\n" + a.description))
                 .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
@@ -638,6 +664,82 @@ public class MainActivity extends Activity implements StoreManager.Listener {
                 .show();
     }
 
+    // ------------------------------------------------------------------ choix de version
+
+    private static String sizeText(long bytes) {
+        if (bytes <= 0) return "";
+        if (bytes < 1048576) return Math.max(1, bytes / 1024) + " Ko";
+        return String.format(java.util.Locale.FRANCE, "%.1f Mo", bytes / 1048576.0);
+    }
+
+    /** Liste des versions disponibles : l'utilisateur choisit celle à installer */
+    private void chooseVersion(final AppItem a) {
+        final List<AppItem.Version> vs = new ArrayList<>(a.versions);
+        java.text.DateFormat df = java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT, java.util.Locale.FRANCE);
+        String[] labels = new String[vs.size()];
+        int checked = -1;
+        for (int i = 0; i < vs.size(); i++) {
+            AppItem.Version v = vs.get(i);
+            StringBuilder t = new StringBuilder("Version ").append(v.versionName);
+            String size = sizeText(v.size);
+            if (!size.isEmpty()) t.append("  ·  ").append(size);
+            if (v.updated > 0) t.append("  ·  ").append(df.format(new java.util.Date(v.updated * 1000L)));
+            if (i == 0) t.append("\n   ★ la plus récente");
+            if (a.isInstalled() && v.versionCode == a.installedVersion) {
+                t.append(i == 0 ? "  ·  ✔ installée" : "\n   ✔ installée");
+                checked = i;
+            }
+            labels[i] = t.toString();
+        }
+        dialog = new AlertDialog.Builder(this)
+                .setTitle(a.name + " — choisir une version")
+                .setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) {
+                        d.dismiss();
+                        onVersionChosen(a, vs.get(which), which == 0);
+                    }
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void onVersionChosen(final AppItem a, final AppItem.Version v, boolean latest) {
+        if (a.isBusy()) {
+            Toast.makeText(this, a.name + " : opération en cours…", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final AppItem.Version target = latest ? null : v;
+        if (!a.isInstalled() || v.versionCode > a.installedVersion) {
+            install(a, target);
+        } else if (v.versionCode == a.installedVersion) {
+            dialog = new AlertDialog.Builder(this)
+                    .setTitle(a.name + " v" + v.versionName)
+                    .setMessage("Cette version est déjà installée. La réinstaller ?")
+                    .setPositiveButton("Réinstaller", new DialogInterface.OnClickListener() {
+                        @Override public void onClick(DialogInterface d, int w) { install(a, target); }
+                    })
+                    .setNegativeButton("Annuler", null)
+                    .show();
+        } else {
+            // Android refuse d'installer une version plus ancienne par-dessus une plus récente
+            dialog = new AlertDialog.Builder(this)
+                    .setTitle("Revenir à la version " + v.versionName + " ?")
+                    .setMessage("Pour installer une version plus ancienne, Android oblige à désinstaller d'abord la version "
+                            + a.versionNameInstalled(store) + " installée.\n\n⚠ Les réglages et les données de " + a.name
+                            + " (comptes, listes, favoris…) seront effacés.\n\nConfirmez la désinstallation dans l'écran suivant : "
+                            + "la version " + v.versionName + " s'installera ensuite automatiquement.")
+                    .setPositiveButton("Continuer", new DialogInterface.OnClickListener() {
+                        @Override public void onClick(DialogInterface d, int w) {
+                            downgradeApp = a;
+                            downgradeVersion = target;
+                            uninstall(a);
+                        }
+                    })
+                    .setNegativeButton("Annuler", null)
+                    .show();
+        }
+    }
+
     private void askInstallPermission() {
         new AlertDialog.Builder(this)
                 .setTitle("Autorisation nécessaire")
@@ -647,7 +749,7 @@ public class MainActivity extends Activity implements StoreManager.Listener {
                     @Override public void onClick(DialogInterface d, int w) { openInstallSettings(); }
                 })
                 .setNegativeButton("Annuler", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) { pendingInstall = null; pendingUpdateAll = false; }
+                    @Override public void onClick(DialogInterface d, int w) { pendingInstall = null; pendingVersion = null; pendingUpdateAll = false; }
                 })
                 .show();
     }

@@ -171,7 +171,7 @@ function render() {
     <div class="card app">
       ${a.icon ? `<img src="${esc(a.icon)}" alt="">` : '<div class="ph"></div>'}
       <div class="t"><div class="n">${esc(a.name)}${a.hidden?'<span class="tag">masquée</span>':''}</div>
-      <div class="mut">v${esc(a.versionName)}${a.size ? ' · ' + fmt(a.size) : ''}</div><div class="pkg">${esc(a.package)}</div></div>
+      <div class="mut">v${esc(a.versionName)}${a.size ? ' · ' + fmt(a.size) : ''}${(a.versions||[]).length > 1 ? ' · ' + a.versions.length + ' versions' : ''}</div><div class="pkg">${esc(a.package)}</div></div>
       <button class="btn small" data-i="${i}">Modifier</button>
     </div>`).join('') : '<div class="card mut">Aucune application. Appuyez sur « Ajouter ».</div>';
   document.querySelectorAll('[data-i]').forEach(b => b.onclick = () => openEdit(apps[b.dataset.i]));
@@ -259,10 +259,12 @@ $('#eSave').onclick = async () => {
   } catch(e) { toast(e.message, 'bad'); }
 };
 $('#eDel').onclick = async () => {
-  if (!confirm('Supprimer ' + editing.name + ' du store ? (Elle reste installée sur les box déjà équipées.)')) return;
+  if (!confirm('Supprimer ' + editing.name + ' du store' + ((editing.versions||[]).length > 1 ? ' (toutes ses ' + editing.versions.length + ' versions)' : '') + ' ? (Elle reste installée sur les box déjà équipées.)')) return;
   try {
     const rel = await gh('/releases/tags/apps');
-    const assets = (rel && rel.assets || []).filter(x => editing.url && x.browser_download_url === editing.url);
+    // toutes les versions gardées de l'application
+    const urls = new Set([editing.url, ...((editing.versions || []).map(v => v.url))].filter(Boolean));
+    const assets = (rel && rel.assets || []).filter(x => urls.has(x.browser_download_url));
     if (!assets.length) throw new Error("Fichier introuvable dans GitHub : cochez plutôt « Masquer »");
     for (const x of assets) await gh('/releases/assets/' + x.id, {method:'DELETE'});
     await publish();

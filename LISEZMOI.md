@@ -11,14 +11,21 @@ Magasin d'applications privé pour box Android, hébergé à 100 % sur GitHub (g
 
 ## Comment ça marche
 - `android/` : code source de l'app Store pour les box. Chaque modification est compilée automatiquement (onglet **Actions**) et l'APK est publié dans la Release `store`.
-- Les APK des applications sont stockés dans la Release `apps`. Le workflow **Publier le store** lit chaque APK (nom, version, icône), garde uniquement la version la plus récente de chaque application, écrit `catalog.json` et met le site en ligne.
+- Les APK des applications sont stockés dans la Release `apps`. Le workflow **Publier le store** lit chaque APK (nom, version, icône), garde les **5 dernières versions** de chaque application (les plus anciennes sont supprimées), écrit `catalog.json` et met le site en ligne.
 - Les box lisent `catalog.json` toutes les 6 h et à chaque ouverture du Store.
 
 ## Ajouter / mettre à jour une application
 - **Depuis l'admin** : bouton « Ajouter ou mettre à jour un APK ».
 - **Ou depuis GitHub** : Releases → `apps` → ✏ Edit → glissez l'APK → *Update release*.
 
-Une nouvelle version d'une application existante remplace automatiquement l'ancienne.
+Une nouvelle version d'une application existante devient la version proposée par défaut ; les versions précédentes restent disponibles.
+
+## Choisir une version (sur la box)
+Appui long sur une application → **« Choisir une version… »** : la liste affiche chaque version disponible (numéro, taille, date), avec la plus récente et celle qui est installée.
+- Version plus récente ou application non installée : installation directe.
+- Version plus ancienne que celle installée : Android oblige à désinstaller d'abord (les réglages de l'application sont effacés). Le Store demande confirmation, lance la désinstallation, puis installe la version choisie.
+
+Nombre de versions gardées : `"versionsMax": 5` dans `store/config.json` (mettez `1` pour revenir à « seulement la dernière »). « Supprimer » dans l'admin efface toutes les versions de l'application.
 
 ## Renommer, ordonner, masquer
 Depuis l'admin (« Modifier »), ou en éditant `store/apps.json` :

@@ -84,6 +84,29 @@ public class Catalog {
         it.size = a.optLong("size");
         it.url = a.optString("url");
         it.icon = a.optString("icon", "");
+        JSONArray vs = a.optJSONArray("versions");
+        if (vs != null) {
+            for (int i = 0; i < vs.length(); i++) {
+                JSONObject x = vs.optJSONObject(i);
+                if (x == null || x.optString("url").isEmpty()) continue;
+                AppItem.Version v = new AppItem.Version();
+                v.versionCode = x.optLong("versionCode");
+                v.versionName = x.optString("versionName", String.valueOf(v.versionCode));
+                v.size = x.optLong("size");
+                v.url = x.optString("url");
+                v.updated = x.optLong("updated");
+                it.versions.add(v);
+            }
+        }
+        if (it.versions.isEmpty() && !it.url.isEmpty()) {
+            // ancien catalogue : seulement la dernière version
+            AppItem.Version v = new AppItem.Version();
+            v.versionCode = it.versionCode;
+            v.versionName = it.versionName;
+            v.size = it.size;
+            v.url = it.url;
+            it.versions.add(v);
+        }
         return it;
     }
 

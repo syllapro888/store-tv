@@ -177,10 +177,24 @@ public class StoreManager {
         }
     }
 
+    public String getInstalledVersionName(String pkg) {
+        try {
+            return ctx.getPackageManager().getPackageInfo(pkg, 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+    }
+
     // ------------------------------------------------------------------ file d'attente
 
     public void enqueue(AppItem a) {
+        enqueue(a, null);
+    }
+
+    /** Télécharge et installe une version précise (null = la plus récente) */
+    public void enqueue(AppItem a, AppItem.Version version) {
         if (a.isBusy()) return;
+        a.target = version;
         a.state = AppItem.State.QUEUED;
         a.progress = 0;
         a.error = null;
@@ -244,7 +258,7 @@ public class StoreManager {
     /** Appelé par InstallReceiver (thread principal) */
     void onInstallResult(String pkg, boolean ok, String msg) {
         if (current != null && current.pkg.equals(pkg)) {
-            if (ok) deleteApk(pkg);
+            if (ok) deleteApk(current);
             finishCurrent(ok, ok ? null : msg);
         } else {
             refreshInstalled();
@@ -257,6 +271,7 @@ public class StoreManager {
         AppItem a = current;
         current = null;
         if (a != null) {
+            a.target = null;
             a.state = AppItem.State.NOT_INSTALLED; // sera recalculé
             a.installedVersion = getInstalledVersion(a.pkg);
             a.refreshIdleState();
@@ -287,9 +302,14 @@ public class StoreManager {
         return new File(apkDir(), pkg.replaceAll("[^A-Za-z0-9._]", "_") + ".apk");
     }
 
-    private void deleteApk(String pkg) {
+    /** Fichier APK propre à chaque version (évite de réutiliser une autre version) */
+    File apkFile(AppItem a) {
+        return apkFile(a.pkg + "_v" + a.dlVersionCode());
+    }
+
+    private void deleteApk(AppItem a) {
         //noinspection ResultOfMethodCallIgnored
-        apkFile(pkg).delete();
+        apkFile(a).delete();
     }
 
     private void cleanOldFiles() {
@@ -301,26 +321,28 @@ public class StoreManager {
     }
 
     private File download(final AppItem a) throws IOException {
-        File out = apkFile(a.pkg);
+        final String url = a.dlUrl();
+        final long size = a.dlSize();
+        File out = apkFile(a);
         File part = new File(out.getPath() + ".part");
-        if (out.exists() && a.size > 0 && out.length() == a.size && out.lastModified() > System.currentTimeMillis() - 3600 * 1000) {
+        if (out.exists() && size > 0 && out.length() == size && out.lastModified() > System.currentTimeMillis() - 3600 * 1000) {
             return out; // déjà téléchargé récemment
         }
         //noinspection ResultOfMethodCallIgnored
         out.delete();
         long have = part.exists() ? part.length() : 0;
-        if (a.size > 0 && have >= a.size) { //noinspection ResultOfMethodCallIgnored
+        if (size > 0 && have >= size) { //noinspection ResultOfMethodCallIgnored
             part.delete(); have = 0; }
 
         int attempts = 0;
         while (true) {
             try {
-                HttpURLConnection con = Net.open(a.url, have > 0 ? "bytes=" + have + "-" : null);
+                HttpURLConnection con = Net.open(url, have > 0 ? "bytes=" + have + "-" : null);
                 int code = con.getResponseCode();
                 boolean append = code == 206 && have > 0;
                 if (code != 200 && code != 206) throw new IOException("erreur serveur " + code);
                 if (!append) have = 0;
-                long total = a.size > 0 ? a.size : (have + Math.max(0, con.getContentLength()));
+                long total = size > 0 ? size : (have + Math.max(0, con.getContentLength()));
                 InputStream in = con.getInputStream();
                 FileOutputStream fos = new FileOutputStream(part, append);
                 byte[] buf = new byte[65536];
@@ -349,7 +371,7 @@ public class StoreManager {
                 try { Thread.sleep(3000L * attempts); } catch (InterruptedException ie) { throw e; }
             }
         }
-        if (a.size > 0 && part.length() != a.size) {
+        if (size > 0 && part.length() != size) {
             //noinspection ResultOfMethodCallIgnored
             part.delete();
             throw new IOException("fichier incomplet, réessayez");

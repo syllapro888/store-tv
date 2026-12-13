@@ -356,7 +356,7 @@ public class AdminActivity extends Activity {
             @Override public void onClick(View v) { pick(PICK_APK, "*/*"); }
         });
         ca.addView(add, fill(10));
-        ca.addView(text("Une nouvelle version remplace l'ancienne automatiquement. Touchez une application pour la renommer, changer sa photo, la masquer ou la supprimer.", 12, MUT, false), fill(6));
+        ca.addView(text("Une nouvelle version s'ajoute aux précédentes : les box peuvent choisir parmi les 5 dernières (réglage « versionsMax » dans store/config.json). Touchez une application pour la renommer, changer sa photo, la masquer ou la supprimer.", 12, MUT, false), fill(6));
         appsList = new LinearLayout(this);
         appsList.setOrientation(LinearLayout.VERTICAL);
         ca.addView(appsList, fill(6));
@@ -578,8 +578,17 @@ public class AdminActivity extends Activity {
             JSONObject a = catalogApps.optJSONObject(i);
             if (a == null) continue;
             shown.add(a.optString("package"));
-            appRow(a.optString("package"), a.optString("name"), "v" + a.optString("versionName") + " · " + (a.optLong("size") / 1048576) + " Mo",
-                    a.optString("icon"), a.optString("url"), false);
+            // toutes les versions gardées (une URL par ligne) : « Supprimer » les efface toutes
+            StringBuilder urls = new StringBuilder(a.optString("url"));
+            JSONArray vs = a.optJSONArray("versions");
+            int nv = vs != null ? vs.length() : 1;
+            for (int k = 0; vs != null && k < vs.length(); k++) {
+                JSONObject v = vs.optJSONObject(k);
+                if (v != null && !v.optString("url").isEmpty()) urls.append('\n').append(v.optString("url"));
+            }
+            appRow(a.optString("package"), a.optString("name"), "v" + a.optString("versionName") + " · " + (a.optLong("size") / 1048576) + " Mo"
+                            + (nv > 1 ? " · " + nv + " versions" : ""),
+                    a.optString("icon"), urls.toString(), false);
         }
         Iterator<String> it = appsOverrides.keys();
         while (it.hasNext()) {
@@ -668,9 +677,11 @@ public class AdminActivity extends Activity {
                         task("Suppression…", new Work() {
                             @Override public void run() throws Exception {
                                 boolean found = false;
+                                List<String> urls = new ArrayList<>();
+                                if (url != null) for (String u : url.split("\n")) if (!u.trim().isEmpty()) urls.add(u.trim());
                                 for (int i = 0; i < assets.length(); i++) {
                                     JSONObject a = assets.getJSONObject(i);
-                                    if (url != null && !url.isEmpty() && url.equals(a.optString("browser_download_url"))) {
+                                    if (urls.contains(a.optString("browser_download_url"))) {
                                         gh.deleteAsset(a.getLong("id"));
                                         found = true;
                                     }

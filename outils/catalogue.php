@@ -4,7 +4,8 @@
  * téléchargés depuis les Releases GitHub.
  *
  * Usage : php catalogue.php <dossier_apks_apps> <assets_apps.json> <dossier_store> <assets_store.json> <dossier_sortie>
- * Écrit aussi dans <dossier_sortie>/a_supprimer.txt les id d'assets en double (anciennes versions).
+ * Garde les N dernières versions de chaque application (store/config.json → "versionsMax", 5 par défaut).
+ * Écrit aussi dans <dossier_sortie>/a_supprimer.txt les id d'assets en trop (doublons, versions au-delà de N).
  */
 require __DIR__ . '/ApkParser.php';
 
@@ -22,7 +23,12 @@ function assets($file)
     return $res;
 }
 
-$byPkg = [];
+// Nombre de versions gardées par application (choix de version sur les box).
+// Réglable dans store/config.json : "versionsMax": 5   (1 = seulement la dernière)
+$maxVersions = max(1, (int)($config['versionsMax'] ?? 5));
+
+$byPkg = [];      // version la plus récente de chaque application
+$allByPkg = [];   // toutes les versions trouvées, par application
 $toDelete = [];
 foreach (assets($appsJson) as $name => $asset) {
     $path = "$appsDir/$name";
@@ -48,18 +54,47 @@ foreach (assets($appsJson) as $name => $asset) {
     $icon = $p->getIconData();
     $p->close();
     $pkg = $info['package'];
-    if (isset($byPkg[$pkg])) {
-        // garder la version la plus récente, supprimer l'autre
-        if ($byPkg[$pkg]['versionCode'] >= $info['versionCode']) { $toDelete[] = $info['assetId']; continue; }
-        $toDelete[] = $byPkg[$pkg]['assetId'];
+    $vc = $info['versionCode'];
+    // même numéro de version envoyé deux fois : garder le fichier le plus récent
+    if (isset($allByPkg[$pkg][$vc])) {
+        $old = $allByPkg[$pkg][$vc];
+        if ($old['updated'] >= $info['updated']) { $toDelete[] = $info['assetId']; continue; }
+        $toDelete[] = $old['assetId'];
+    }
+    $allByPkg[$pkg][$vc] = $info;
+    if (isset($byPkg[$pkg]) && $byPkg[$pkg]['versionCode'] > $vc) {
+        echo "  · {$info['name']} ($pkg) v{$info['versionName']} (ancienne version)\n";
+        continue;
     }
     if ($icon) {
         $iconName = preg_replace('/[^A-Za-z0-9._-]/', '_', $pkg) . '.png';
         file_put_contents("$out/icons/$iconName", $icon);
         $info['icon'] = 'icons/' . $iconName;
     }
+    if (!$icon && isset($byPkg[$pkg])) $info['icon'] = $byPkg[$pkg]['icon'];
     $byPkg[$pkg] = $info;
     echo "✔ {$info['name']} ($pkg) v{$info['versionName']}\n";
+}
+
+// Garder les $maxVersions versions les plus récentes, supprimer les plus anciennes
+$versionsByPkg = [];
+foreach ($allByPkg as $pkg => $list) {
+    krsort($list, SORT_NUMERIC);
+    $kept = array_slice($list, 0, $maxVersions, true);
+    foreach (array_slice($list, $maxVersions, null, true) as $old) {
+        echo "  ✖ {$old['name']} v{$old['versionName']} : au-delà des $maxVersions versions gardées, supprimée\n";
+        $toDelete[] = $old['assetId'];
+    }
+    $versionsByPkg[$pkg] = [];
+    foreach ($kept as $v) {
+        $versionsByPkg[$pkg][] = [
+            'versionCode' => $v['versionCode'],
+            'versionName' => $v['versionName'],
+            'size' => $v['size'],
+            'url' => $v['url'],
+            'updated' => $v['updated'],
+        ];
+    }
 }
 
 // Photos personnalisées : store/icons/<nom de l'appli ou package>.png|jpg|webp
@@ -107,6 +142,8 @@ foreach ($byPkg as $pkg => $a) {
         'updated' => $a['updated'],
         'order' => (int)($o['order'] ?? (1000 + $i++)),
         'detectedName' => $a['name'],
+        // toutes les versions disponibles, de la plus récente à la plus ancienne
+        'versions' => $versionsByPkg[$pkg] ?? [],
     ];
 }
 usort($apps, fn($x, $y) => ($x['order'] <=> $y['order']) ?: strcasecmp($x['name'], $y['name']));
